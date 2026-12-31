@@ -18,6 +18,8 @@ Or take a binary from the latest release and put it in your `PATH`. The Linux on
 macOS ones aren't notarized: downloaded with a browser, macOS refuses to open them until you run
 `xattr -d com.apple.quarantine since`. Files fetched with `curl` don't have that mark.
 
+Debian has an older `since` that shows what is new in a log file. If you install both, the first one in `PATH` answers.
+
 ## examples
 
 ```sh
@@ -29,8 +31,8 @@ since yesterday --md           # to paste into an issue
 ```
 
 `--why` says where each line comes from, `--all` folds nothing, `--json` is for scripts. `--md` leaves out the home
-folder, the user name and e-mail addresses, and doesn't show lines of config files unless you add `--all`. Read it
-before you post it.
+folder, the user name and e-mail addresses, and doesn't show lines of config files unless you add `--all`. The names of
+apps, packages, launch agents and branches stay in. Read it before you post it.
 
 ## one command
 
@@ -82,8 +84,9 @@ A `~` in front of a time means it's the date of a file or falls between two runs
 
 It never uses the network, never asks for sudo and writes nothing but its snapshots, in `~/.local/state/since`,
 `~/Library/Application Support/since` or `%LOCALAPPDATA%\since`. Passwords and tokens are cut out before anything is
-stored or shown, as far as they can be recognised, and files that exist to hold credentials are only compared by a salted hash. `since --forget` deletes
-it all, `--no-save` doesn't write in the first place.
+stored or shown, as far as they can be recognised, and files that exist to hold credentials are only compared by a
+salted hash. `since --forget` deletes it all, `--no-save` doesn't write in the first place. The only programs it starts
+are `git` and `rpm`, to read.
 
 From your shell history it repeats only installs (`brew upgrade`, `npm install -g x`), and only the package names.
 
@@ -91,6 +94,9 @@ From your shell history it repeats only installs (`brew upgrade`, `npm install -
 
 - [witr](https://github.com/pranshuparmar/witr) answers "why is this running?". Good next step when the thing that
   changed is a process.
+- [which-pkg-broke](https://manpages.debian.org/which-pkg-broke), in Debian's `debian-goodies`, lists a package and
+  everything it depends on by the date it was installed. If you only suspect packages, on Debian or Ubuntu, that's
+  enough.
 - [pkglog](https://github.com/bulletmark/pkglog) shows the package log on Linux, one package manager at a time.
 - [glazepkg](https://github.com/neur0map/glazepkg) installs, upgrades and lists packages from many managers, and can
   compare snapshots. Configs and `PATH` aren't its job.
@@ -104,7 +110,7 @@ From your shell history it repeats only installs (`brew upgrade`, `npm install -
 `cargo build --release`. Tests run on made-up machines in a temp folder; CI also installs, upgrades and removes real
 packages on Ubuntu, Fedora, Arch, Alpine and Windows and checks that `since` says exactly that.
 
-Seven dependencies: `jiff` (time zones), `serde_json` and `plist` (formats), `flate2` (rotated logs, snapshots), `sha2`,
+Seven direct dependencies, 34 to 38 crates in all: `jiff` (time zones), `serde_json` and `plist` (formats), `flate2` (rotated logs, snapshots), `sha2`,
 and `libc` and `windows-sys` for the system calls.
 
 ## licence
