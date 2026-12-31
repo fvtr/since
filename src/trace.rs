@@ -406,8 +406,12 @@ impl Walk<'_> {
     }
 
     fn script(&mut self, i: usize, node: &Node, mut file: std::fs::File) {
-        use std::io::Read;
+        use std::io::{Read, Seek};
         let mut bytes = Vec::new();
+        // Looking for a program header has moved it past the `#!`.
+        if file.rewind().is_err() {
+            return;
+        }
         if file
             .by_ref()
             .take(32 << 10)

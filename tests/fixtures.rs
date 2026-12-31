@@ -514,3 +514,21 @@ fn a_narrow_terminal_still_says_what_is_hidden() {
         );
     }
 }
+
+/// `since yesterday ./tool.py`: the interpreter and what that loads.
+#[test]
+fn a_script_of_ones_own() {
+    for line in ["#!/usr/bin/env python3", "#!/opt/homebrew/bin/python3"] {
+        let m = mac();
+        m.program("~/bin/tool", format!("{line}\nprint(1)\n"), OLD);
+        m.program("/opt/homebrew/bin/python3", "x", NOW - DAY);
+        let tool = format!("{}/bin/tool", m.home);
+        let json = m.json(&["2d", &tool]);
+        let found = json["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["relation"].as_str().unwrap().contains("runs it"));
+        assert!(found, "{line}: {json}");
+    }
+}
