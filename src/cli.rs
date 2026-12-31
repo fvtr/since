@@ -1,5 +1,6 @@
 //! The command line: `since [when] [command] [flags]`.
 
+use std::collections::BTreeMap;
 use std::io::IsTerminal;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -417,14 +418,12 @@ fn terminal_width() -> Option<usize> {
 
 /// "looked at 412 installed things and 31 configs"
 fn looked(now: &snapshot::Snapshot) -> String {
-    let things: usize = now
-        .items
-        .values()
-        .map(std::collections::BTreeMap::len)
-        .sum();
+    let etc = now.items.get("etc").map_or(0, BTreeMap::len);
+    let things: usize = now.items.values().map(BTreeMap::len).sum();
     format!(
-        "Looked at {things} installed things and {} configs.",
-        now.files.len()
+        "Looked at {} installed things and {} configs.",
+        things - etc,
+        now.files.len() + etc
     )
 }
 

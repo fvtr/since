@@ -240,6 +240,7 @@ pub fn startup(ctx: &Ctx) -> Found {
             };
             let mut item = Item::new(Kind::Startup, file.name.trim_end_matches(".lnk"), None)
                 .seen(stat.arrived, Sure::File)
+                .mark(ctx.fs.read(&file.path))
                 .why(format!("date of {}", ctx.short(&file.path)))
                 .path(&file.path);
             item.id = file.path.display().to_string();

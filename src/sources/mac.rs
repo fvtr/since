@@ -139,23 +139,21 @@ pub fn startup(ctx: &Ctx) -> Found {
             let Some(stat) = ctx.fs.stat_link(&file.path) else {
                 continue;
             };
+            let content = ctx.fs.read(&file.path);
+            let program = content.as_deref().and_then(dict).and_then(|d| {
+                d.get("Program")
+                    .and_then(Value::as_string)
+                    .or_else(|| d.get("ProgramArguments")?.as_array()?.first()?.as_string())
+                    .map(str::to_string)
+            });
             let mut item = Item::new(Kind::Startup, label, None)
                 .seen(stat.arrived, Sure::File)
+                .mark(content)
                 .path(&file.path)
                 .why(ctx.short(&file.path));
             item.id = file.path.display().to_string();
             item.notes.push(what.into());
-            if let Some(program) = ctx
-                .fs
-                .read(&file.path)
-                .and_then(|b| dict(&b))
-                .and_then(|d| {
-                    d.get("Program")
-                        .and_then(Value::as_string)
-                        .or_else(|| d.get("ProgramArguments")?.as_array()?.first()?.as_string())
-                        .map(str::to_string)
-                })
-            {
+            if let Some(program) = program {
                 item.notes.push(format!("runs {}", ctx.short(program)));
             }
             found.items.push(item);

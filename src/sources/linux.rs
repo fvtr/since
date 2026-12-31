@@ -653,6 +653,7 @@ fn start(ctx: &Ctx, name: &str, path: PathBuf, what: &str, found: &mut Found) {
     };
     let mut item = Item::new(Kind::Startup, name, None)
         .seen(stat.arrived, Sure::File)
+        .mark(ctx.fs.read(&path))
         .path(&path)
         .why(format!("date of {}", ctx.short(&path)));
     item.id = path.display().to_string();
@@ -662,7 +663,7 @@ fn start(ctx: &Ctx, name: &str, path: PathBuf, what: &str, found: &mut Found) {
 
 /// Anything else edited under /etc.
 pub fn etc(ctx: &Ctx) -> Found {
-    let mut found = Found::default();
+    let mut found = Found::inventory();
     walk_etc(ctx, Path::new("/etc"), 0, &mut found);
     found
 }
@@ -681,13 +682,18 @@ fn walk_etc(ctx: &Ctx, dir: &Path, depth: usize, found: &mut Found) {
         let Some(stat) = ctx.fs.stat_link(&entry.path) else {
             continue;
         };
-        if stat.is_file && ctx.in_window(stat.written) {
+        if stat.is_file {
             let shown = entry.path.display().to_string();
-            found.events.push(
-                Event::new("etc", Kind::Config, Act::Edited, &shown, stat.written)
-                    .why(format!("date of {shown}"))
-                    .path(&entry.path),
-            );
+            // Bigger ones are lists that packages bring along.
+            let small = stat.size < 256 << 10;
+            let content = small.then(|| ctx.fs.read(&entry.path)).flatten();
+            let mut item = Item::new(Kind::Config, &shown, None)
+                .seen(stat.written, Sure::Exact)
+                .mark(content)
+                .why(format!("date of {shown}"))
+                .path(&entry.path);
+            item.act = Act::Edited;
+            found.items.push(item);
         }
     }
 }

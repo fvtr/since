@@ -25,6 +25,7 @@ pub struct Thing {
     pub name: String,
     pub version: Option<String>,
     pub kind: String,
+    pub mark: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -44,6 +45,12 @@ pub struct Snapshot {
     pub files: BTreeMap<String, Remembered>,
 }
 
+impl Thing {
+    pub fn same(&self, other: &Thing) -> bool {
+        self.version == other.version && self.mark == other.mark
+    }
+}
+
 impl Snapshot {
     fn same_state(&self, other: &Snapshot) -> bool {
         self.items == other.items && self.facts == other.facts && self.files == other.files
@@ -54,7 +61,7 @@ impl Snapshot {
         for (source, things) in &self.items {
             let list: Map<String, Value> = things
                 .iter()
-                .map(|(id, t)| (id.clone(), json!([t.name, t.version, t.kind])))
+                .map(|(id, t)| (id.clone(), json!([t.name, t.version, t.kind, t.mark])))
                 .collect();
             items.insert(source.clone(), Value::Object(list));
         }
@@ -87,6 +94,7 @@ impl Snapshot {
                             name: text(&t[0])?,
                             version: text(&t[1]),
                             kind: text(&t[2])?,
+                            mark: text(&t[3]),
                         },
                     ))
                 })
@@ -322,6 +330,7 @@ mod tests {
                 name: "node".into(),
                 version: Some(version.into()),
                 kind: "runtime".into(),
+                mark: None,
             },
         );
         s

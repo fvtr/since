@@ -304,8 +304,10 @@ fn agent_parts(ctx: &Ctx, found: &mut Found) {
                 };
                 let Some(stat) = stat else { continue };
                 let name = entry.name.trim_end_matches(".md");
+                let content = ctx.fs.read(&main).or_else(|| ctx.fs.read(&entry.path));
                 let mut item = Item::new(Kind::Agent, name, None)
                     .seen(stat.arrived, Sure::File)
+                    .mark(content)
                     .path(&entry.path)
                     .why(format!("date of {}", ctx.short(&entry.path)));
                 item.id = entry.path.display().to_string();

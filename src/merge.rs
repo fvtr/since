@@ -37,6 +37,7 @@ pub fn remember(ctx: &Ctx, reports: &[Report], salt: &[u8]) -> Snapshot {
                     name: item.name.clone(),
                     version: item.version.clone(),
                     kind: item.kind.word().into(),
+                    mark: item.mark.as_ref().map(|m| hash(salt, m)),
                 },
             );
         }
@@ -194,7 +195,11 @@ impl<'a> Series<'a> {
     fn turned(&self, now: Option<&Thing>, clock: i64) -> Option<(i64, i64)> {
         let mut until = clock;
         for (first, last, value) in self.values.iter().rev() {
-            if value.map(|t| &t.version) != now.map(|t| &t.version) {
+            let same = match (value, now) {
+                (Some(a), Some(b)) => a.same(b),
+                (a, b) => a.is_none() && b.is_none(),
+            };
+            if !same {
                 return Some((*last, until));
             }
             until = *first;
@@ -240,11 +245,14 @@ fn items_to_events(
         let dated = item.at.filter(|(at, _)| ctx.in_window(*at));
         if let Some((at, sure)) = dated {
             // Seen with the same version before that date: only touched.
-            let same = item.version.is_some()
-                && series.values.iter().any(|(first, _, t)| {
-                    *first < at && t.is_some_and(|t| t.version == item.version)
-                });
-            if same && sure == Sure::File {
+            let same = current.is_some_and(|now| {
+                (now.version.is_some() || now.mark.is_some())
+                    && series
+                        .values
+                        .iter()
+                        .any(|(first, _, t)| *first < at && t.is_some_and(|t| t.same(now)))
+            });
+            if same && (sure == Sure::File || source == "etc") {
                 continue;
             }
             let Some(mut event) = item.into_event(source_word(source)) else {
@@ -257,6 +265,10 @@ fn items_to_events(
                 apply_before(&mut event, before);
             }
             events.push(event);
+            continue;
+        }
+        // Packages bring their files in /etc along with an old date.
+        if source == "etc" {
             continue;
         }
         // No date of its own, or an old one.
@@ -283,7 +295,7 @@ fn items_to_events(
         apply_before(&mut event, before);
         events.push(event);
     }
-    if keep {
+    if keep && source != "etc" {
         removed(ctx, source, past, now, events);
     }
 }
@@ -301,6 +313,8 @@ fn apply_before(event: &mut Event, before: Option<Option<&Thing>>) {
                 _ => Act::Updated,
             };
         }
+        // It was there, with other content.
+        Some(Some(_)) if event.to.is_none() => event.act = Act::Edited,
         _ => {}
     }
 }

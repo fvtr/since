@@ -144,6 +144,14 @@ impl Machine {
         files(&self.root)
     }
 
+    /// Every file written again, with the same content.
+    pub fn touch_all(&self, at: i64) -> &Machine {
+        for file in self.files() {
+            dated(&file, at);
+        }
+        self
+    }
+
     /// Folders get the date of the newest thing in them, like on a real disk
     /// where nothing was touched since.
     pub fn settle(&self) -> &Machine {

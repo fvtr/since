@@ -180,6 +180,9 @@ pub struct Item {
     pub id: String,
     pub name: String,
     pub version: Option<String>,
+    /// The content of things without a version, to tell a rewrite from a
+    /// change. Only a salted hash of it is kept.
+    pub mark: Option<Vec<u8>>,
     pub kind: Kind,
     /// When it was put here, if there is any evidence.
     pub at: Option<(i64, Sure)>,
@@ -198,6 +201,7 @@ impl Item {
             id: name.clone(),
             name,
             version: version.filter(|v| !v.is_empty()),
+            mark: None,
             kind,
             at: None,
             act: Act::Arrived,
@@ -221,6 +225,11 @@ impl Item {
 
     pub fn path(mut self, path: impl Into<PathBuf>) -> Item {
         self.paths.push(path.into());
+        self
+    }
+
+    pub fn mark(mut self, content: Option<Vec<u8>>) -> Item {
+        self.mark = content;
         self
     }
 

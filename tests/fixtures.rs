@@ -22,6 +22,18 @@ fn nothing_changed_prints_nothing() {
     }
 }
 
+/// Tools rewrite their files with the same content all the time. Once a run of
+/// `since` knows the content, that is not a change.
+#[test]
+fn rewritten_files_are_not_changes() {
+    for make in [mac as fn() -> Machine, linux] {
+        let m = make();
+        m.earlier_run(NOW - 2 * DAY);
+        m.touch_all(NOW - HOUR);
+        assert_eq!(m.changes(&["yesterday"]), [""; 0], "{}", m.os);
+    }
+}
+
 #[test]
 fn nothing_changed_for_any_command() {
     for m in [mac(), linux()] {
