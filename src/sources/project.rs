@@ -247,7 +247,6 @@ pub fn plural(n: u64, word: &str) -> String {
     }
 }
 
-/// `old new Name <mail> 1700000000 +0100<TAB>checkout: moving from a to b`
 /// When HEAD last moved within the window, from where, to where. `None` when it
 /// ended where it began.
 pub fn head_moved(ctx: &Ctx, git_dir: &Path) -> Option<(i64, String, String)> {
@@ -261,6 +260,7 @@ pub fn head_moved(ctx: &Ctx, git_dir: &Path) -> Option<(i64, String, String)> {
     (first.old != last.new && !cloned).then(|| (last.at, first.old.clone(), last.new.clone()))
 }
 
+/// `old new Name <mail> 1700000000 +0100<TAB>checkout: moving from a to b`
 fn reflog(text: &str) -> Vec<Move> {
     text.lines()
         .filter_map(|line| {
