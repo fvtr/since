@@ -492,3 +492,38 @@ fn a_reflog_with_options_in_it() {
     std::fs::remove_dir_all(&base).unwrap();
     assert!(!written, "git wrote a file the reflog named");
 }
+
+#[test]
+fn unreadable_folders_and_text_that_is_none() {
+    use std::os::unix::fs::PermissionsExt;
+    let m = mac();
+    m.brew_program("jq", "1.8", NOW - DAY, &[]);
+    m.write("~/.zshrc", b"a=1\n".to_vec(), OLD);
+    m.earlier_run(NOW - 3 * DAY);
+    let mut bytes = b"a=1\n".to_vec();
+    bytes.extend(b"\xff\xfe\x00 export PASSWORD=\xfehunter2horse\n\x1b]0;x\x07\n");
+    m.write("~/.zshrc", bytes, NOW - DAY);
+    m.write("~/.config/closed/a.toml", "a=1\n", NOW - DAY);
+    let closed = [
+        m.real("~/.config/closed"),
+        m.real("/opt/homebrew/Caskroom"),
+        m.real("/Applications"),
+    ];
+    let mode = |n: u32| {
+        for dir in &closed {
+            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(n));
+        }
+    };
+    mode(0o000);
+    let answers: Vec<Answer> = [&["2d", "--all"][..], &["2d", "jq"], &["2d", "--json"]]
+        .iter()
+        .map(|args| quick(&m, args, &[]))
+        .collect();
+    mode(0o755);
+    for answer in answers {
+        assert_eq!(answer.code, 0, "{}", answer.err);
+        assert!(answer.out.contains("jq"), "{}", answer.out);
+        assert!(!answer.out.contains("hunter2horse"), "{}", answer.out);
+    }
+    assert!(!plain_snapshots(&m).contains("hunter2horse"));
+}

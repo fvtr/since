@@ -157,7 +157,7 @@ impl Machine {
     pub fn settle(&self) -> &Machine {
         fn walk(dir: &Path) -> i64 {
             let mut newest = OLD;
-            for entry in fs::read_dir(dir).expect("list").flatten() {
+            for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
                 let path = entry.path();
                 let meta = path.symlink_metadata().expect("stat");
                 let at = if meta.is_dir() {
