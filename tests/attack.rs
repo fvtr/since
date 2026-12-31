@@ -498,7 +498,7 @@ fn unreadable_folders_and_text_that_is_none() {
     use std::os::unix::fs::PermissionsExt;
     let m = mac();
     m.brew_program("jq", "1.8", NOW - DAY, &[]);
-    m.write("~/.zshrc", b"a=1\n".to_vec(), OLD);
+    m.write("~/.zshrc", b"a=1\n", OLD);
     m.earlier_run(NOW - 3 * DAY);
     let mut bytes = b"a=1\n".to_vec();
     bytes.extend(b"\xff\xfe\x00 export PASSWORD=\xfehunter2horse\n\x1b]0;x\x07\n");
