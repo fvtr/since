@@ -220,7 +220,11 @@ pub fn project(ctx: &Ctx) -> Found {
             .push("project: its git config has odd filters, lockfiles not compared".into()),
         Some(None) => found
             .notes
-            .push("project: git didn't answer in time, lockfiles not compared".into()),
+            .push(if super::path::find(ctx, "git").is_empty() {
+                "project: git isn't in PATH, lockfiles not compared".into()
+            } else {
+                "project: git gave no answer, lockfiles not compared".into()
+            }),
     }
     env_files(ctx, &top, &mut found);
     found
