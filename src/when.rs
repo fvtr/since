@@ -109,6 +109,12 @@ fn day_and_time(words: &[&str], now: &ZonedDateTime) -> Option<ZonedDateTime> {
         .copied()
         .filter(|w| !matches!(*w, "at" | "on" | "the"))
         .collect();
+    let words = match words[..] {
+        ["last", "night"] => vec!["yesterday", "night"],
+        ["tonight"] => vec!["today", "night"],
+        ["this", part] if part_of_day(part).is_some() => vec!["today", part],
+        _ => words,
+    };
     // Only a clock time: today, or yesterday when that hasn't come yet.
     if let Some(time) = clock(&words) {
         let today = at(now.date(), time, tz)?;
@@ -117,15 +123,22 @@ fn day_and_time(words: &[&str], now: &ZonedDateTime) -> Option<ZonedDateTime> {
         }
         return at(now.date().yesterday().ok()?, time, tz);
     }
+    // "14:00 yesterday" is "yesterday 14:00".
+    for n in 1..words.len().min(3) {
+        if clock(&words[..n]).is_some() && day_of(&words[n..], now).is_some() {
+            let turned = [&words[n..], &words[..n]].concat();
+            return day_and_time(&turned, now);
+        }
+    }
     for split in (1..=words.len()).rev() {
         let (day, rest) = words.split_at(split);
         let Some((date, yearless)) = day_of(day, now) else {
             continue;
         };
-        let time = if rest.is_empty() {
-            None
-        } else {
-            Some(clock(rest)?)
+        let time = match rest {
+            [] => None,
+            [part] => Some(part_of_day(part).or_else(|| clock(rest))?),
+            _ => Some(clock(rest)?),
         };
         let mut found = match time {
             Some(time) => at(date, time, tz)?,
@@ -145,6 +158,17 @@ fn day_and_time(words: &[&str], now: &ZonedDateTime) -> Option<ZonedDateTime> {
     None
 }
 
+/// "monday morning": from when it can have begun.
+fn part_of_day(word: &str) -> Option<Time> {
+    let hour = match word {
+        "morning" => 0,
+        "afternoon" => 12,
+        "evening" | "night" => 18,
+        _ => return None,
+    };
+    Time::new(hour, 0, 0, 0).ok()
+}
+
 fn at(date: Date, time: Time, tz: &TimeZone) -> Option<ZonedDateTime> {
     tz.to_zoned_datetime(date.to_datetime(time)).ok()
 }
@@ -154,7 +178,7 @@ fn day_of(words: &[&str], now: &ZonedDateTime) -> Option<(Date, bool)> {
     let today = now.date();
     let back = |days: i64| today.checked_sub(days.days()).ok().map(|d| (d, false));
     match words {
-        ["today"] | ["this", "morning"] | ["midnight"] => return back(0),
+        ["today"] | ["midnight"] => return back(0),
         ["yesterday"] => return back(1),
         ["day", "before", "yesterday"] => return back(2),
         ["last", "week"] => return back(7),
@@ -188,7 +212,7 @@ fn day_of(words: &[&str], now: &ZonedDateTime) -> Option<(Date, bool)> {
         if let Some(date) = iso_date(word) {
             return Some((date, false));
         }
-        return None;
+        return dotted_date(word, today);
     }
     // "dec 24", "24 dec", "dec 24 2025", "24th december 2025"
     let (month, day, year) = match words {
@@ -224,6 +248,33 @@ fn iso_date(word: &str) -> Option<Date> {
         return None;
     }
     Date::new(y.parse().ok()?, m.parse().ok()?, d.parse().ok()?).ok()
+}
+
+/// `24.12.2026`, `24.12.`: with dots the day always comes first. `12/24` can
+/// only be December, `5/6` could be two days and isn't guessed.
+fn dotted_date(word: &str, today: Date) -> Option<(Date, bool)> {
+    let slashes = word.contains('/');
+    let parts: Vec<&str> = word.split(if slashes { '/' } else { '.' }).collect();
+    let (d, m, y) = match parts[..] {
+        [a, b, ref rest @ ..] if slashes => {
+            let (x, y): (u8, u8) = (a.parse().ok()?, b.parse().ok()?);
+            let (d, m) = match (x > 12, y > 12) {
+                (true, false) => (a, b),
+                (false, true) => (b, a),
+                _ => return None,
+            };
+            match rest {
+                [] => (d, m, None),
+                [year] if year.len() == 4 => (d, m, Some(year.parse().ok()?)),
+                _ => return None,
+            }
+        }
+        [d, m, ""] => (d, m, None),
+        [d, m, y] if y.len() == 4 => (d, m, Some(y.parse().ok()?)),
+        _ => return None,
+    };
+    let date = Date::new(y.unwrap_or(today.year()), m.parse().ok()?, d.parse().ok()?).ok()?;
+    Some((date, y.is_none()))
 }
 
 fn clock(words: &[&str]) -> Option<Time> {
@@ -391,6 +442,15 @@ mod tests {
             ("12am", "2026-12-31 00:00:00"),
             ("12pm", "2026-12-31 12:00:00"),
             ("23:15", "2026-12-30 23:15:00"),
+            ("14:00 yesterday", "2026-12-30 14:00:00"),
+            ("2 pm dec 24", "2026-12-24 14:00:00"),
+            ("last night", "2026-12-30 18:00:00"),
+            ("monday morning", "2026-12-28 00:00:00"),
+            ("last friday evening", "2026-12-25 18:00:00"),
+            ("24.12.", "2026-12-24 00:00:00"),
+            ("24.12.2025 9:00", "2025-12-24 09:00:00"),
+            ("12/24", "2026-12-24 00:00:00"),
+            ("24/12/2025", "2025-12-24 00:00:00"),
             ("2026-12-24", "2026-12-24 00:00:00"),
             ("2026-12-24 14:00", "2026-12-24 14:00:00"),
             ("2026-12-24T14:00", "2026-12-24 14:00:00"),
@@ -413,7 +473,7 @@ mod tests {
             "",
             "ffmpeg",
             "9",
-            "12/24",
+            "5/6",
             "25:00",
             "13pm",
             "-3d",

@@ -40,6 +40,7 @@ Expect 'nothing yet' @() @('.\start1')
 
 npm install -g --silent cowsay | Out-Null
 Expect 'npm install -g' @('npm/cowsay') @('.\start1')
+Expect 'since cowsay' @('npm/cowsay') @('.\start1', 'cowsay')
 Write-Host '-- since .\start1 cowsay'; & $Since .\start1 cowsay --no-save
 
 Mark 'start2'
@@ -53,6 +54,7 @@ Mark 'start3'
 choco install -y --no-progress fzf | Out-Null
 Write-Host '-- choco'; & $Since .\start3 --no-save --why
 Expect 'choco install' @('chocolatey/fzf') @('.\start3')
+Expect 'since fzf' @('chocolatey/fzf') @('.\start3', 'fzf')
 
 Mark 'start4'
 Add-Content "$HOME\.gitconfig" "[alias]`n`tst = status"
@@ -84,6 +86,7 @@ Mark 'start7'
 scoop install fd | Out-Null
 Write-Host '-- scoop'; & $Since .\start7 --no-save --why
 Expect 'scoop install' @('scoop/fd') @('.\start7')
+Expect 'since fd' @('scoop/fd') @('.\start7', 'fd')
 Write-Host '-- since .\start6 rg'; & $Since .\start6 rg --no-save
 
 & $Since yesterday --no-save --timings | Out-Null

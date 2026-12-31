@@ -145,12 +145,39 @@ impl Walk<'_> {
                 continue;
             };
             if let Some(links) = links::read(&mut file) {
+                if self.ctx.os == Os::Windows && self.started_by_a_shim(i, &node) {
+                    continue;
+                }
                 self.binary(i, &node, &links);
                 self.runtime_parts(i, &node);
             } else {
                 self.script(i, &node, file);
             }
         }
+    }
+
+    /// Scoop and Chocolatey put a small program in PATH that starts the real
+    /// one. Scoop writes down which, in a text file next to it.
+    fn started_by_a_shim(&mut self, i: usize, node: &Node) -> bool {
+        let ctx = self.ctx;
+        let target = ctx
+            .fs
+            .text(node.path.with_extension("shim"))
+            .and_then(|t| shim_target(&t))
+            .or_else(|| {
+                let bin = node.path.parent()?;
+                let root = bin.parent()?;
+                let ours = bin.file_name()?.eq_ignore_ascii_case("bin")
+                    && root.file_name()?.eq_ignore_ascii_case("chocolatey");
+                ours.then(|| chocolatey_target(ctx, root, &node.path))?
+            });
+        let Some(real) = target.and_then(|t| ctx.fs.canonical(t)) else {
+            return false;
+        };
+        if let Some(at) = self.add(&real, Rel::Itself, Some(i), false) {
+            self.package_of(&real, at, Rel::Itself);
+        }
+        true
     }
 
     /// `/usr/bin/git` and `/usr/bin/java` on macOS only start the real thing.
@@ -674,6 +701,11 @@ impl Walk<'_> {
             }
         } else if let Some(i) = parts.iter().position(|p| p.ends_with(".app")) {
             self.add(&up_to(i + 1), rel, Some(by), true);
+        } else if let Some(i) = parts
+            .windows(2)
+            .position(|p| p[0].eq_ignore_ascii_case("chocolatey") && p[1] == "lib")
+        {
+            self.add(&up_to(i + 3), rel, Some(by), true);
         }
         for root in [
             "installs",
@@ -947,6 +979,35 @@ impl Walk<'_> {
 }
 
 /// The folder `xcrun` picks: Xcode's, or the Command Line Tools'.
+/// `path = "C:\Users\me\scoop\apps\ripgrep\current\rg.exe"`
+fn shim_target(text: &str) -> Option<PathBuf> {
+    text.lines().find_map(|line| {
+        let (name, value) = line.split_once('=')?;
+        (name.trim() == "path").then(|| PathBuf::from(value.trim().trim_matches('"')))
+    })
+}
+
+/// The program of the same name in one of Chocolatey's packages, the package of
+/// that name first.
+fn chocolatey_target(ctx: &Ctx, root: &Path, shim: &Path) -> Option<PathBuf> {
+    let file = shim.file_name()?;
+    let stem = shim.file_stem()?;
+    let mut packages = ctx.fs.dirs(root.join("lib"));
+    packages.sort_by_key(|p| !stem.eq_ignore_ascii_case(&p.name));
+    packages.into_iter().find_map(|package| {
+        let tools = package.path.join("tools");
+        let mut folders = vec![tools.clone(), package.path];
+        for dir in ctx.fs.dirs(&tools) {
+            folders.push(dir.path.join("bin"));
+            folders.push(dir.path);
+        }
+        folders
+            .into_iter()
+            .map(|dir| dir.join(file))
+            .find(|p| ctx.fs.exists(p))
+    })
+}
+
 fn tools_folder(ctx: &Ctx) -> PathBuf {
     if let Some(dir) = ctx.var_dir("DEVELOPER_DIR") {
         return dir;
@@ -1150,7 +1211,10 @@ pub fn answer(ctx: &Ctx, trace: &Trace, events: Vec<Event>) -> Answer {
         touches.push(Touch { event, rel, how });
     }
     for (i, node) in trace.nodes.iter().enumerate() {
-        if explained.contains(&i) || covered(trace, i, &explained) {
+        if explained.contains(&i)
+            || covered(trace, i, &explained)
+            || ctx.os == Os::Windows && starts_explained(trace, i, &explained)
+        {
             continue;
         }
         touches.extend(unrecorded(ctx, trace, i, node));
@@ -1204,6 +1268,21 @@ fn covered(trace: &Trace, i: usize, explained: &HashSet<usize>) -> bool {
         let other = &trace.nodes[*e];
         other.folder && trace.nodes[i].path.starts_with(&other.path)
     })
+}
+
+/// A Windows shim (`rg.exe`, `npm.cmd`) came with the program it starts.
+fn starts_explained(trace: &Trace, i: usize, explained: &HashSet<usize>) -> bool {
+    trace.nodes[i].rel == Rel::Itself
+        && explained.iter().any(|e| {
+            let mut at = Some(*e);
+            while let Some(n) = at.filter(|n| trace.nodes[*n].rel == Rel::Itself) {
+                if trace.nodes[n].by == Some(i) {
+                    return true;
+                }
+                at = trace.nodes[n].by;
+            }
+            false
+        })
 }
 
 /// A file of the command that is newer than the window's start although no
@@ -1488,4 +1567,22 @@ fn apk_files(ctx: &Ctx) -> HashMap<String, Vec<PathBuf>> {
         all.insert(name.to_string(), files);
     }
     all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scoop_shims() {
+        let text =
+            "path = \"C:\\Users\\me\\scoop\\apps\\ripgrep\\current\\rg.exe\"\r\nargs = -n\r\n";
+        assert_eq!(
+            shim_target(text),
+            Some(PathBuf::from(
+                r"C:\Users\me\scoop\apps\ripgrep\current\rg.exe"
+            ))
+        );
+        assert_eq!(shim_target("args = x"), None);
+    }
 }

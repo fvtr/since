@@ -1,10 +1,10 @@
 //! Turns what the sources found into one list of changes: compares with the
 //! snapshots, joins reports of the same thing, drops what isn't a change.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use crate::ctx::Ctx;
+use crate::ctx::{Ctx, Os};
 use crate::model::{newer, package_kind, Act, Event, Found, Item, Kind, Sure, Watched};
 use crate::snapshot::{hash, Remembered, Snapshot, Thing};
 use crate::sources::history::{self, Ran};
@@ -84,6 +84,9 @@ pub fn merge(ctx: &Ctx, reports: Vec<Report>, past: &[Snapshot], now: &Snapshot)
     }
     events.extend(gone_files(ctx, past, now));
     events.extend(facts(ctx, past, now));
+    if ctx.os == Os::Windows {
+        path_writes(&mut events);
+    }
     let mut events = join_moves(events);
     join_reports(ctx, &mut events);
     shadows(ctx, &mut events, past);
@@ -102,6 +105,30 @@ pub fn merge(ctx: &Ctx, reports: Vec<Report>, past: &[Snapshot], now: &Snapshot)
     events.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.name.cmp(&b.name)));
     changes.events = events;
     changes
+}
+
+/// The registry says when the variables were last written, the snapshots what
+/// changed in PATH: one line. Nothing written in the window means PATH changed
+/// before it, however long ago the last run was.
+fn path_writes(events: &mut Vec<Event>) {
+    let written: HashMap<String, i64> = events
+        .iter()
+        .filter(|e| e.src == "registry")
+        .map(|e| (e.id.clone(), e.at))
+        .collect();
+    let mut told = HashSet::new();
+    events.retain_mut(|event| {
+        if event.src != "path" || !matches!(event.id.as_str(), "user PATH" | "system PATH") {
+            return true;
+        }
+        let Some(at) = written.get(&event.id) else {
+            return false;
+        };
+        event.at = *at;
+        told.insert(event.id.clone());
+        true
+    });
+    events.retain(|e| e.src != "registry" || !told.contains(&e.id));
 }
 
 /// Several records about one thing become one: the first old version, the last
@@ -787,6 +814,32 @@ mod tests {
         assert!(lines_changed("a\nb\n", "b\na\n").is_empty());
         assert_eq!(lines_changed("a\n", "a\na\n"), ["+ a"]);
         assert_eq!(count_lines(&["+ a".into(), "+ b".into()]), "2 lines added");
+    }
+
+    #[test]
+    fn path_and_the_registry() {
+        let diff = |at| {
+            let mut e = Event::new("path", Kind::Path, Act::Edited, "user PATH", at)
+                .sure(Sure::Between(10));
+            e.id = "user PATH".into();
+            e
+        };
+        let write = |at| {
+            let mut e = Event::new("registry", Kind::Path, Act::Edited, "user variables", at);
+            e.id = "user PATH".into();
+            e
+        };
+        let mut both = vec![diff(90), write(50)];
+        path_writes(&mut both);
+        assert_eq!(both.len(), 1);
+        assert_eq!((both[0].src, both[0].at), ("path", 50));
+        // Changed before the window, only noticed now.
+        let mut before = vec![diff(90)];
+        path_writes(&mut before);
+        assert!(before.is_empty());
+        let mut variable = vec![write(50)];
+        path_writes(&mut variable);
+        assert_eq!(variable.len(), 1);
     }
 
     #[test]

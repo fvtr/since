@@ -12,7 +12,7 @@ use crate::sources::{self, project};
 use crate::{snapshot, trace, when};
 
 pub const HELP: &str = "\
-since - it worked yesterday. what changed?
+since - what changed on this computer, and what it could have broken
 
   since                          everything since yesterday
   since 2h                       or 20m, 3d, monday, \"last friday\", 9am, boot
@@ -285,6 +285,10 @@ fn question(ctx: &Ctx, words: &[String]) -> Result<Question, String> {
 }
 
 fn unknown(what: &str) -> String {
+    let numbers: Vec<Option<u8>> = what.split('/').map(|n| n.parse().ok()).collect();
+    if let [Some(1..=12), Some(1..=12), ..] = numbers[..] {
+        return format!("\"{what}\" could be two different days, write it like dec 24");
+    }
     format!(
         "\"{what}\" is not a time, a file, a commit or a command\n       try: since yesterday, since 2h, since \"last friday\", since yesterday ffmpeg"
     )
@@ -327,8 +331,9 @@ fn other_start(ctx: &Ctx, word: &str) -> Result<Option<i64>, String> {
                     "--",
                 ],
             );
-            if let Some(at) = time.and_then(|t| t.trim().parse().ok()) {
-                return Ok(Some(at));
+            if let Some(at) = time.and_then(|t| t.trim().parse::<i64>().ok()) {
+                // Since that commit: what came after it, not the commit itself.
+                return Ok(Some(at.saturating_add(1)));
             }
         }
     }
