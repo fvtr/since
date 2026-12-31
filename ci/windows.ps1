@@ -27,12 +27,12 @@ Write-Host '-- timings'
 & $Since yesterday --no-save --timings | Out-Null
 
 # A program with DLLs next to it, first in PATH.
-$git = 'C:\Program Files\Git\mingw64\bin'
+$from = 'C:\Strawberry\c\bin'
 New-Item -ItemType Directory -Force "$work\bin" | Out-Null
-Copy-Item "$git\curl.exe", "$git\*.dll" "$work\bin"
-Rename-Item "$work\bin\curl.exe" 'fetch.exe'
+Copy-Item "$from\openssl.exe", "$from\libssl*.dll", "$from\libcrypto*.dll" "$work\bin"
+Rename-Item "$work\bin\openssl.exe" 'fetch.exe'
+Get-ChildItem "$work\bin" | Select-Object -ExpandProperty Name
 $env:PATH = "$work\bin;$env:PATH"
-npm install -g --silent is-odd-cli 2>$null | Out-Null
 
 Mark 'start1'
 Expect 'nothing yet' @() @('.\start1')
@@ -43,7 +43,7 @@ Expect 'npm install -g' @('npm/cowsay') @('.\start1')
 Write-Host '-- since .\start1 cowsay'; & $Since .\start1 cowsay --no-save
 
 Mark 'start2'
-$dll = Get-Item "$work\bin\libcurl*.dll" | Select-Object -First 1
+$dll = Get-Item "$work\bin\libcrypto*.dll" | Select-Object -First 1
 $bytes = [IO.File]::ReadAllBytes($dll.FullName)
 [IO.File]::WriteAllBytes($dll.FullName, $bytes)
 Write-Host '-- since .\start2 fetch'; & $Since .\start2 fetch --no-save

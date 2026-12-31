@@ -1,7 +1,7 @@
 //! PATH: what is in it, what newly hides something else, which commands
 //! turned up. And the last restart.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::ctx::{Ctx, Os};
@@ -104,24 +104,61 @@ fn temporary(ctx: &Ctx, dir: &Path) -> bool {
 pub fn find(ctx: &Ctx, name: &str) -> Vec<PathBuf> {
     let mut hits = Vec::new();
     let mut seen: Vec<PathBuf> = Vec::new();
-    for dir in &ctx.path {
-        for candidate in spellings(ctx, name) {
-            let path = dir.join(candidate);
-            let Some(stat) = ctx.fs.stat(&path) else {
+    let index = programs(ctx);
+    let mut places: Vec<(usize, usize, &PathBuf)> = Vec::new();
+    for (order, candidate) in spellings(ctx, name).into_iter().enumerate() {
+        let key = if ctx.os == Os::Windows {
+            candidate.to_lowercase()
+        } else {
+            candidate
+        };
+        for (folder, path) in index.get(&key).into_iter().flatten() {
+            places.push((*folder, order, path));
+        }
+    }
+    places.sort();
+    let mut done = None;
+    for (folder, _, path) in places {
+        if done == Some(folder) {
+            continue;
+        }
+        {
+            let Some(stat) = ctx.fs.stat(path) else {
                 continue;
             };
             if !stat.is_file || !stat.executable {
                 continue;
             }
-            let real = ctx.fs.canonical(&path).unwrap_or_else(|| path.clone());
+            let real = ctx.fs.canonical(path).unwrap_or_else(|| path.clone());
             if !seen.contains(&real) {
                 seen.push(real);
-                hits.push(path);
+                hits.push(path.clone());
             }
-            break;
+            done = Some(folder);
         }
     }
     hits
+}
+
+/// One listing per folder instead of a question per name, folder and suffix.
+fn programs(ctx: &Ctx) -> &HashMap<String, Vec<(usize, PathBuf)>> {
+    ctx.programs.get_or_init(|| {
+        let mut index: HashMap<String, Vec<(usize, PathBuf)>> = HashMap::new();
+        for (i, dir) in ctx.path.iter().enumerate() {
+            for entry in ctx.fs.list(dir) {
+                if entry.is_dir {
+                    continue;
+                }
+                let name = if ctx.os == Os::Windows {
+                    entry.name.to_lowercase()
+                } else {
+                    entry.name
+                };
+                index.entry(name).or_default().push((i, entry.path));
+            }
+        }
+        index
+    })
 }
 
 fn spellings(ctx: &Ctx, name: &str) -> Vec<String> {
@@ -230,9 +267,9 @@ fn shadows(ctx: &Ctx, found: &mut Found) {
                 ctx.short(&hidden)
             ));
         if group.len() > 1 {
-            event
-                .notes
-                .push(format!("and {} more commands", group.len() - 1));
+            let more = group.len() - 1;
+            let word = if more == 1 { "command" } else { "commands" };
+            event.notes.push(format!("and {more} more {word}"));
         }
         for (_, first, _, _) in &group {
             event.paths.extend(ctx.fs.canonical(first));
@@ -288,10 +325,16 @@ fn commands(ctx: &Ctx, found: &mut Found) {
         if system || windows || temporary(ctx, dir) {
             continue;
         }
+        // On Windows npm puts x, x.cmd and x.ps1 right next to its packages.
+        let npm = ctx.os == Os::Windows && ctx.fs.exists(dir.join("node_modules"));
+        let mut seen = HashSet::new();
         for entry in ctx.fs.list(dir) {
             let Some(name) = command_name(ctx, &entry.name) else {
                 continue;
             };
+            if npm && !entry.name.to_lowercase().ends_with(".exe") {
+                continue;
+            }
             let Some(stat) = ctx.fs.stat_link(&entry.path) else {
                 continue;
             };
@@ -313,6 +356,9 @@ fn commands(ctx: &Ctx, found: &mut Found) {
             });
             let old_shim = name.starts_with('.') || entry.name.ends_with('~');
             if managed || old_shim {
+                continue;
+            }
+            if !seen.insert(name.clone()) {
                 continue;
             }
             let mut event = Event::new("command", Kind::Command, Act::Arrived, &name, stat.arrived)

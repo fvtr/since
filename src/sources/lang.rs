@@ -21,7 +21,7 @@ pub fn global_node_modules(ctx: &Ctx) -> Vec<(&'static str, PathBuf)> {
             ctx.local_app_data().join("Yarn/Data/global/node_modules"),
         ));
         for dir in &ctx.path {
-            if ctx.fs.exists(dir.join("node.exe")) {
+            if ctx.fs.exists(dir.join("node_modules")) {
                 dirs.push(("npm", dir.join("node_modules")));
             }
         }
@@ -248,14 +248,33 @@ pub fn site_packages(ctx: &Ctx) -> Vec<PathBuf> {
 
 pub fn pip(ctx: &Ctx) -> Found {
     let mut found = Found::inventory();
+    let mut all: Vec<(PathBuf, crate::ctx::Entry)> = Vec::new();
     for dir in site_packages(ctx) {
         for info in ctx.fs.list(&dir) {
-            let Some((name, version)) = dist_info(&info.name) else {
-                continue;
-            };
-            if info.is_link {
-                continue;
+            if !info.is_link && dist_info(&info.name).is_some() {
+                all.push((dir.clone(), info));
             }
+        }
+    }
+    // A machine with a few Pythons has thousands of packages, and each is a
+    // small file to read.
+    let part = all.len().div_ceil(6).max(1);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = all
+            .chunks(part)
+            .map(|some| scope.spawn(move || python_packages(ctx, some)))
+            .collect();
+        for worker in workers {
+            found.items.extend(worker.join().unwrap_or_default());
+        }
+    });
+    found
+}
+
+fn python_packages(ctx: &Ctx, all: &[(PathBuf, crate::ctx::Entry)]) -> Vec<Item> {
+    let mut items = Vec::new();
+    for (dir, info) in all {
+        if let Some((name, version)) = dist_info(&info.name) {
             // Distributions leave this file out or write their own name.
             let installer = ctx.fs.text(info.path.join("INSTALLER")).unwrap_or_default();
             let installer = installer.trim();
@@ -277,15 +296,15 @@ pub fn pip(ctx: &Ctx) -> Found {
                 .path(dir.join(name))
                 .path(dir.join(name.replace('-', "_")))
                 .why(format!("date of {}", ctx.short(&record)));
-            item.dep = !ctx.fs.exists(info.path.join("REQUESTED"));
+            item.dep = ctx.in_window(stat.arrived) && !ctx.fs.exists(info.path.join("REQUESTED"));
             item.id = format!("{name} in {}", dir.display());
-            if let Some(python) = python_of(&dir) {
+            if let Some(python) = python_of(dir) {
                 item.notes.push(format!("for python {python}"));
             }
-            found.items.push(item);
+            items.push(item);
         }
     }
-    found
+    items
 }
 
 /// `requests-2.32.3.dist-info` -> (`requests`, `2.32.3`)

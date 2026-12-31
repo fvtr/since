@@ -600,6 +600,16 @@ pub fn startup(ctx: &Ctx) -> Found {
             }
         }
     }
+    // A unit that is new and enabled is one change.
+    let new: HashSet<String> = found
+        .items
+        .iter()
+        .filter(|i| i.notes[0] != "enabled" && i.at.is_some_and(|(at, _)| ctx.in_window(at)))
+        .map(|i| i.name.clone())
+        .collect();
+    found
+        .items
+        .retain(|i| i.notes[0] != "enabled" || !new.contains(&i.name));
     found
 }
 

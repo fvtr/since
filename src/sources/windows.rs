@@ -188,14 +188,15 @@ pub fn startup(ctx: &Ctx) -> Found {
         // The key has one date for all its values: which one is new can only
         // be said by comparing with an earlier run.
         if let Some(at) = win::written(hive, &key).filter(|at| ctx.in_window(*at)) {
+            // Windows empties RunOnce at every sign-in. What left the other
+            // lists is known by comparing.
+            if names.is_empty() {
+                continue;
+            }
             let mut event = Event::new("startup", Kind::Startup, Act::Edited, "startup list", at)
                 .why(format!(r"last write of {}\{key}", hive.name()));
             event.id = format!(r"{}\{key}", hive.name());
-            event.notes.push(if names.is_empty() {
-                format!("{who}, now empty")
-            } else {
-                format!("{who}, has {}", names.join(", "))
-            });
+            event.notes.push(format!("{who}, has {}", names.join(", ")));
             found.events.push(event);
         }
     }
@@ -287,6 +288,24 @@ fn windows_update(record: &Record) -> Option<Event> {
     } else {
         (Kind::App, "from the Store")
     };
+    // "... KB2267602 (Version 1.469.53.0) - Current Channel (Broad)", daily.
+    if kind == Kind::Data {
+        let version = title
+            .split_once("(Version ")
+            .and_then(|(_, v)| v.split(')').next());
+        return Some(
+            Event::new(
+                "updates",
+                kind,
+                Act::Arrived,
+                "Defender definitions",
+                record.at,
+            )
+            .versions(None, version.map(str::to_string))
+            .note(note)
+            .why("System event log, WindowsUpdateClient event 19"),
+        );
+    }
     // "9NBLGGH4NNS1-Microsoft.DesktopAppInstaller"
     let name = match title.split_once('-') {
         Some((id, rest)) if id.len() == 12 && !id.contains(' ') => rest,

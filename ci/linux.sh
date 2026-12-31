@@ -1,4 +1,5 @@
 #!/bin/sh
+# The shell config is in every answer, under "every command".
 # A real package manager in a fresh container: install one thing, change one
 # config, replace one library, and see whether `since` says exactly that.
 #   docker run --rm -v "$PWD:/w" ubuntu:24.04 sh /w/ci/linux.sh /w/since
@@ -73,8 +74,8 @@ replace
 echo "-- since ./start"; "$since" ./start --no-save
 echo "-- since ./start $command"; "$since" ./start "$command" --no-save
 expect "one install, one library, one config" "$(printf '%s\n' tree "$library" '~/.bashrc' | sort | tr '\n' ' ' | sed 's/ $//')" ./start --no-save
-expect "what $command uses" "$library" ./start "$command" --no-save
-expect "what tree uses" "tree" ./start tree --no-save
+expect "what $command uses" "$library ~/.bashrc" ./start "$command" --no-save
+expect "what tree uses" "tree ~/.bashrc" ./start tree --no-save
 "$since" ./start "$command" --no-save | tr '\n' ' ' | tr -s ' ' | grep -q "\`$command\` itself didn't change. \`$library\`, a library it loads" \
   && echo "ok   the sentence" || { echo "FAIL the sentence"; bad=1; }
 
@@ -85,5 +86,6 @@ gone
 echo "-- since ./later"; "$since" ./later --no-save
 expect "a removal" "tree" ./later --no-save
 
-time "$since" yesterday --no-save >/dev/null
+[ "$ID" = fedora ] && { ls /var/log; tail -n 12 /var/log/dnf5.log; }
+"$since" 7d --no-save --timings 2>&1 >/dev/null | tail -n 4
 exit $bad

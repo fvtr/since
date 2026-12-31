@@ -3,11 +3,12 @@
 //! Every source reads files through [`Fs`], so the whole tool can be pointed
 //! at a made-up machine in a folder. That is how the tests and the demo work.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use jiff::tz::TimeZone;
@@ -298,6 +299,9 @@ pub struct Ctx {
     pub tz: TimeZone,
     /// False for a made-up machine: don't ask this one's programs about it.
     pub live: bool,
+    /// File names in the PATH folders (lower case on Windows): which folder,
+    /// and the path. Built on first use.
+    pub programs: OnceLock<HashMap<String, Vec<(usize, PathBuf)>>>,
 }
 
 impl Ctx {
@@ -347,6 +351,7 @@ impl Ctx {
             now,
             tz: TimeZone::system(),
             live,
+            programs: OnceLock::new(),
         };
         ctx.path = ctx.split_path(ctx.var("PATH").unwrap_or_default());
         ctx
@@ -431,7 +436,14 @@ impl Ctx {
                 if rest.as_os_str().is_empty() {
                     "~".into()
                 } else {
-                    format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display())
+                    let separator = std::path::MAIN_SEPARATOR;
+                    let rest = rest.display().to_string();
+                    let rest = if cfg!(windows) {
+                        rest.replace('/', "\\")
+                    } else {
+                        rest
+                    };
+                    format!("~{separator}{rest}")
                 }
             }
             _ => path.display().to_string(),

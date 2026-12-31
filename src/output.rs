@@ -120,8 +120,10 @@ struct Printer<'a> {
     ctx: &'a Ctx,
     style: Style,
     out: String,
-    /// A `~` was printed and needs explaining.
+    /// A `~` was printed and needs explaining: the date of a file.
     rough: bool,
+    /// The same: between two runs.
+    between: bool,
 }
 
 impl Printer<'_> {
@@ -192,7 +194,8 @@ impl Printer<'_> {
     fn time(&mut self, event: &Event) -> String {
         let text = short_time(self.ctx, event.at, event.sure);
         if text.starts_with('~') {
-            self.rough = true;
+            self.rough |= event.sure == Sure::File;
+            self.between |= event.sure != Sure::File;
         }
         text
     }
@@ -279,6 +282,7 @@ impl Printer<'_> {
                 | "command"
                 | "extensions"
                 | "agents"
+                | "windows"
                 | "apps"
         ) {
             details.push(event.src.to_string());
@@ -426,6 +430,7 @@ pub fn text(ctx: &Ctx, style: Style, changes: &Changes, looked: &str) -> String 
         style,
         out: String::new(),
         rough: false,
+        between: false,
     };
     let since = when::words(&ctx.zoned(ctx.start), &ctx.zoned(ctx.now));
     p.line("");
@@ -665,6 +670,10 @@ fn footer(p: &mut Printer, changes: &Changes, sources: &[&str]) {
     if p.rough {
         notes.push("~ roughly: the date of a file, not of a record".into());
     }
+    if p.between {
+        let or = if p.rough { "  or: " } else { "~ roughly: " };
+        notes.push(format!("{or}it changed between two runs of since"));
+    }
     notes.extend(changes.notes.iter().map(|n| clean(n)));
     if !notes.is_empty() {
         p.line("");
@@ -688,6 +697,7 @@ pub fn command_text(
         style,
         out: String::new(),
         rough: false,
+        between: false,
     };
     p.line("");
     let shown = clean(&ctx.short(&trace.hits[0]));
