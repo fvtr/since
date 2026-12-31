@@ -63,7 +63,11 @@ pub fn path(ctx: &Ctx) -> Found {
     // Terminals inside editors, tmux and virtual environments each have their
     // own PATH; only the same kind of terminal is compared with itself.
     let place = ctx.var("TERM_PROGRAM").unwrap_or("terminal");
-    if ctx.var("VIRTUAL_ENV").is_none() && ctx.var("CONDA_PREFIX").is_none() {
+    // With a folder missing it can't be compared either.
+    if ctx.silent.is_empty()
+        && ctx.var("VIRTUAL_ENV").is_none()
+        && ctx.var("CONDA_PREFIX").is_none()
+    {
         let dirs: Vec<String> = ctx
             .path
             .iter()

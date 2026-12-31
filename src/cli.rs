@@ -62,6 +62,14 @@ pub fn run(args: Vec<String>) -> i32 {
         Err(message) => return fail(&message),
     };
     let began = Instant::now();
+    std::thread::spawn(|| {
+        std::thread::sleep(LONGEST);
+        eprintln!(
+            "since: no answer after {} s, a disk may be stuck",
+            LONGEST.as_secs()
+        );
+        std::process::exit(1);
+    });
     let mut ctx = Ctx::from_env();
     let folder = snapshot::folder(&ctx);
     if options.forget {
@@ -98,6 +106,12 @@ pub fn run(args: Vec<String>) -> i32 {
     let system = system(&ctx, &now);
     let mut changes = merge::merge(&ctx, reports, &past, &now);
     changes.notes.extend(slow);
+    for dir in &ctx.silent {
+        changes.notes.push(format!(
+            "PATH: {} doesn't answer, left out.",
+            ctx.short(dir)
+        ));
+    }
     if past.is_empty() && !options.no_save {
         changes.notes.push(
             "First run: from the next one on, more old versions and changed lines are known."
@@ -118,7 +132,7 @@ pub fn run(args: Vec<String>) -> i32 {
         &question.command,
     ) {
         (Some(Ok(Some(t))), _) => Some(t),
-        (Some(_), Some(name)) => return fail(&format!("no command called {name} in PATH")),
+        (Some(_), Some(name)) => return fail(&no_command(name)),
         _ => None,
     };
     let text = if let Some(traced) = traced {
@@ -162,6 +176,9 @@ fn whole(
         output::text(ctx, style, changes, looked)
     }
 }
+
+/// Every source has its own limit; this is for a home folder that hangs.
+const LONGEST: Duration = Duration::from_secs(30);
 
 /// `since yesterday | head` closes the pipe early; that is not an error.
 fn say(text: &str) -> i32 {
@@ -268,7 +285,7 @@ fn question(ctx: &Ctx, words: &[String]) -> Result<Question, String> {
         };
         if !known {
             return Err(if start.is_some() {
-                format!("no command called {name} in PATH")
+                no_command(name)
             } else {
                 unknown(name)
             });
@@ -283,6 +300,10 @@ fn question(ctx: &Ctx, words: &[String]) -> Result<Question, String> {
         start: start.unwrap_or_else(yesterday),
         command,
     })
+}
+
+fn no_command(name: &str) -> String {
+    format!("no command called {name} in PATH (aliases and shell functions aren't seen)")
 }
 
 fn unknown(what: &str) -> String {

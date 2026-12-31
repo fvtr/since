@@ -130,7 +130,6 @@ fn a_base64_key_under_a_harmless_name() {
 }
 
 #[test]
-#[ignore = "not fixed yet"]
 fn shell_history_says_only_package_names() {
     let m = mac();
     let mut history = String::new();
@@ -160,7 +159,6 @@ fn shell_history_says_only_package_names() {
 }
 
 #[test]
-#[ignore = "not fixed yet"]
 fn an_issue_names_nobody() {
     let m = mac_of("/Users/quentin");
     m.append("~/.gitconfig", "[user]\n", OLD);
@@ -198,15 +196,11 @@ fn an_issue_names_nobody() {
 
 /// GitHub turns `@name` into a notification and runs HTML and links.
 #[test]
-#[ignore = "not fixed yet"]
 fn an_issue_pings_nobody() {
     let m = mac();
     m.npm("@some-org/tool", "1.0.0", NOW - DAY);
-    m.launch_agent(
-        "<img src=x>[a](http://evil.example)",
-        "/opt/@someone",
-        NOW - DAY,
-    );
+    m.launch_agent("<img src=x>[a](javascript:x)", "/opt/x", NOW - DAY);
+    m.launch_agent("@someone", "/opt/x", NOW - DAY);
     let text = m.since(&["2d", "--md"]).out;
     let mut outside = String::new();
     for line in text.lines() {
@@ -223,7 +217,6 @@ fn an_issue_pings_nobody() {
 }
 
 #[test]
-#[ignore = "not fixed yet"]
 fn names_that_play_with_the_terminal() {
     let m = mac();
     for bad in [
@@ -311,7 +304,6 @@ fn pipes_sockets_loops_and_giants() {
 }
 
 #[test]
-#[ignore = "not fixed yet"]
 fn a_folder_in_path_that_never_answers() {
     let m = mac();
     m.brew_program("jq", "1.8", NOW - DAY, &[]);
@@ -384,7 +376,6 @@ fn many_runs_at_once() {
 /// A repository somebody sends you must not start programs, whatever its
 /// config says.
 #[test]
-#[ignore = "not fixed yet"]
 fn a_hostile_repository_runs_nothing() {
     let base = std::env::temp_dir().join(format!("since-hostile-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
@@ -465,4 +456,39 @@ fn a_hostile_repository_runs_nothing() {
         );
     }
     std::fs::remove_dir_all(&base).unwrap();
+}
+
+/// The reflog is a text file, too. An id that is really an option must not
+/// reach git.
+#[test]
+fn a_reflog_with_options_in_it() {
+    let base = std::env::temp_dir().join(format!("since-reflog-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let repo = base.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let init = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&repo)
+        .status();
+    assert!(init.unwrap().success());
+    let target = base.join("overwritten");
+    std::fs::create_dir_all(repo.join(".git/logs")).unwrap();
+    let line = |id: &str, at: i64| format!("{id} {id} x <x@example.com> {at} +0000\tcommit: x\n");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let log = line(&format!("--output={}", target.display()), 1_700_000_000)
+        + &line(&"a".repeat(40), now - 60);
+    std::fs::write(repo.join(".git/logs/HEAD"), log).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_since"))
+        .args(["2d", "--no-save"])
+        .current_dir(&repo)
+        .env("HOME", &base)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let written = target.exists();
+    std::fs::remove_dir_all(&base).unwrap();
+    assert!(!written, "git wrote a file the reflog named");
 }

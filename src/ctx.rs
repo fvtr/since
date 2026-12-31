@@ -261,6 +261,39 @@ impl Fs {
     }
 }
 
+/// The folders that don't answer within a second. Asking for one on a network
+/// drive that is gone can take minutes, and nothing can interrupt it.
+/// `stuck` plays such a drive in tests.
+fn silent(dirs: &[PathBuf], stuck: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut silent = Vec::new();
+    let mut next = 0;
+    while next < dirs.len() {
+        let (tell, told) = std::sync::mpsc::channel();
+        let (rest, stuck) = (dirs[next..].to_vec(), stuck.clone());
+        std::thread::spawn(move || {
+            for dir in rest {
+                if stuck.as_ref().is_some_and(|s| dir.starts_with(s)) {
+                    std::thread::sleep(Duration::from_secs(60));
+                }
+                let _ = fs::metadata(dir);
+                if tell.send(()).is_err() {
+                    return;
+                }
+            }
+        });
+        // After a few of them, less patience.
+        let patience = if silent.len() < 3 { 1000 } else { 100 };
+        while next < dirs.len() && told.recv_timeout(Duration::from_millis(patience)).is_ok() {
+            next += 1;
+        }
+        if next < dirs.len() {
+            silent.push(dirs[next].clone());
+            next += 1;
+        }
+    }
+    silent
+}
+
 fn split(path: &Path) -> Vec<PathBuf> {
     let mut parts: Vec<PathBuf> = path
         .components()
@@ -294,6 +327,9 @@ pub struct Ctx {
     pub env: BTreeMap<String, String>,
     /// The folders in PATH, in order, each once.
     pub path: Vec<PathBuf>,
+    /// Folders in PATH that didn't answer: a network drive that is gone. They
+    /// are not in `path`.
+    pub silent: Vec<PathBuf>,
     pub start: i64,
     pub now: i64,
     pub tz: TimeZone,
@@ -347,6 +383,7 @@ impl Ctx {
             cwd,
             env,
             path: Vec::new(),
+            silent: Vec::new(),
             start: 0,
             now,
             tz: TimeZone::system(),
@@ -354,6 +391,9 @@ impl Ctx {
             programs: OnceLock::new(),
         };
         ctx.path = ctx.split_path(ctx.var("PATH").unwrap_or_default());
+        let stuck = ctx.var_dir("SINCE_STUCK").filter(|_| !live);
+        ctx.silent = silent(&ctx.path, stuck);
+        ctx.path.retain(|d| !ctx.silent.contains(d));
         ctx
     }
 
@@ -482,6 +522,8 @@ fn start(dir: &Path, program: &str, args: &[&str], limit: Duration) -> Option<(b
         .current_dir(dir)
         .env("LC_ALL", "C")
         .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "none")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
