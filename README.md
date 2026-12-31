@@ -14,7 +14,9 @@ things break. A run takes less than a quarter of a second.
 cargo install --git https://github.com/fvtr/since
 ```
 
-Or take a binary from the latest release and put it in your `PATH`. The Linux ones are static, no glibc needed.
+Or take a binary from the latest release and put it in your `PATH`. The Linux ones are static, no glibc needed. The
+macOS ones aren't notarized: downloaded with a browser, macOS refuses to open them until you run
+`xattr -d com.apple.quarantine since`. Files fetched with `curl` don't have that mark.
 
 ## examples
 
@@ -23,10 +25,12 @@ since                          # everything since yesterday
 since "last friday"            # or 2h, 9am, dec 24 14:00, boot
 since HEAD~3                   # since that commit was made
 since ./last-good.log          # since that file was written
-since yesterday --md           # to paste into an issue, home folder and user name removed
+since yesterday --md           # to paste into an issue
 ```
 
-`--why` says where each line comes from, `--all` folds nothing, `--json` is for scripts.
+`--why` says where each line comes from, `--all` folds nothing, `--json` is for scripts. `--md` leaves out the home
+folder, the user name and e-mail addresses, and doesn't show lines of config files unless you add `--all`. Read it
+before you post it.
 
 ## one command
 
@@ -67,6 +71,7 @@ A `~` in front of a time means it's the date of a file or falls between two runs
 - Old versions, on the first run. Many sources only know what is there now. Each run leaves a small snapshot, so the
   next one can also say `4.1 -> 4.2` and show the changed lines. dpkg, pacman, apk and dnf logs have old versions from
   the start.
+- Shell aliases and functions. `since` looks for programs in `PATH`.
 - Things that were removed before the first run, unless a log says so.
 - Anything on a server you talk to, inside containers and WSL, or in browser extensions.
 - System settings (macOS `defaults`, most of the Windows registry).
@@ -77,7 +82,7 @@ A `~` in front of a time means it's the date of a file or falls between two runs
 
 It never uses the network, never asks for sudo and writes nothing but its snapshots, in `~/.local/state/since`,
 `~/Library/Application Support/since` or `%LOCALAPPDATA%\since`. Passwords and tokens are cut out before anything is
-stored or shown, and files that exist to hold credentials are only compared by a salted hash. `since --forget` deletes
+stored or shown, as far as they can be recognised, and files that exist to hold credentials are only compared by a salted hash. `since --forget` deletes
 it all, `--no-save` doesn't write in the first place.
 
 From your shell history it repeats only installs (`brew upgrade`, `npm install -g x`), and only the package names.
@@ -87,8 +92,8 @@ From your shell history it repeats only installs (`brew upgrade`, `npm install -
 - [witr](https://github.com/pranshuparmar/witr) answers "why is this running?". Good next step when the thing that
   changed is a process.
 - [pkglog](https://github.com/bulletmark/pkglog) shows the package log on Linux, one package manager at a time.
-- [glazepkg](https://github.com/neur0map/glazepkg) browses packages from many managers and can compare snapshots. Apps,
-  configs and `PATH` aren't its job.
+- [glazepkg](https://github.com/neur0map/glazepkg) installs, upgrades and lists packages from many managers, and can
+  compare snapshots. Configs and `PATH` aren't its job.
 - [whatbroke](https://github.com/Dnakitare/whatbroke) asks the same question for a Mac's packages and dotfiles, and
   also works on the first run. Its daily snapshot catches removals that `since` only sees between two runs. It doesn't
   answer for one command.

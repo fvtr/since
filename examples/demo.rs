@@ -65,7 +65,7 @@ fn main() {
         let mut args = args.to_vec();
         let typed = format!("since {}", args.join(" "));
         args.push("--no-save");
-        let answer = m.since_with(&args, &[("CLICOLOR_FORCE", "1")]);
+        let answer = m.since_with(&args, &[("CLICOLOR_FORCE", "1"), ("COLUMNS", "66")]);
         assert_eq!(answer.code, 0, "{}", answer.err);
         let path = out.join(format!("{file}.svg"));
         std::fs::write(&path, svg(&typed, &answer.out)).expect("write");
@@ -80,13 +80,14 @@ fn svg(typed: &str, ansi: &str) -> String {
     const CELL: f64 = 8.43;
     const LINE: f64 = 20.0;
     let text = format!("\x1b[2m$\x1b[0m {typed}\n{}", ansi.trim_end());
-    let height = text.lines().count() as f64 * LINE + 44.0;
-    let width = 80.0 * CELL + 48.0;
+    let height = text.lines().count() as f64 * LINE + 34.0;
+    // Narrow, so that the text stays readable on a phone.
+    let width = 66.0 * CELL + 28.0;
     let mut out = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width:.0}\" height=\"{height:.0}\" viewBox=\"0 0 {width:.0} {height:.0}\" role=\"img\">\n<title>{typed}</title>\n<style>text{{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace;white-space:pre;fill:#d7dae0}}.d{{fill:#7f8694}}.a{{fill:#6cc7d6}}.w{{fill:#e0b05c}}.b{{fill:#f4f5f7;font-weight:600}}</style>\n<rect width=\"100%\" height=\"100%\" rx=\"10\" fill=\"#15171c\"/>\n"
     );
     for (row, line) in text.lines().enumerate() {
-        let y = 34.0 + row as f64 * LINE;
+        let y = 30.0 + row as f64 * LINE;
         let mut column = 0;
         for piece in line.split('\x1b') {
             let (code, words) = match piece.strip_prefix('[').and_then(|p| p.split_once('m')) {
@@ -112,7 +113,7 @@ fn svg(typed: &str, ansi: &str) -> String {
                 let _ = writeln!(
                     out,
                     "<text{class} x=\"{:.2}\" y=\"{y:.0}\" textLength=\"{:.2}\" xml:space=\"preserve\">{shown}</text>",
-                    24.0 + (column + lead) as f64 * CELL,
+                    14.0 + (column + lead) as f64 * CELL,
                     wide as f64 * CELL,
                 );
             }

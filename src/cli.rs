@@ -25,7 +25,8 @@ since - what changed on this computer, and what it could have broken
   --all        fold nothing, show every changed line
   --why        say where every line comes from
   --json       for scripts
-  --md         to paste into an issue; home folder and user name removed
+  --md         to paste into an issue: no home folder, user name or e-mail, and
+               lines of config files only with --all
   --no-save    don't remember this run
   --forget     delete everything remembered
   --version    print the version
