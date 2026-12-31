@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS minutes cost ten times as much while the repository is private.
+        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - run: rustup component add clippy rustfmt
+      - run: cargo fmt --check
+        if: runner.os == 'Linux'
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked --no-fail-fast
+
+      - name: static build
+        if: runner.os == 'Linux'
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release --locked --target x86_64-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/since since
+          ls -l since
+      - name: real package managers
+        if: runner.os == 'Linux'
+        run: |
+          bad=0
+          for image in ubuntu:24.04 fedora:latest archlinux:latest alpine:latest; do
+            echo "::group::$image"
+            docker run --rm -v "$PWD:/w:ro" "$image" sh /w/ci/linux.sh /w/since || bad=1
+            echo "::endgroup::"
+          done
+          echo "::group::this runner"
+          ./since 7d --no-save --timings
+          ./since 7d curl --no-save
+          echo "::endgroup::"
+          exit $bad
+
+      - name: real installers
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --release --locked
+          Get-Item target/release/since.exe | Select-Object Length
+          ./ci/windows.ps1 -Since "$PWD\target\release\since.exe"

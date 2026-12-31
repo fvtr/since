@@ -13,19 +13,21 @@ use crate::ctx::{Ctx, Os};
 use crate::model::{newer, package_kind, Act, Event, Found, Item, Kind, Sure};
 
 /// A log and its rotated copies, newest first, as far back as the window goes.
-fn logs(ctx: &Ctx, dir: &str, stem: &str) -> Vec<(PathBuf, String)> {
+/// `true` when there is an older one that wasn't read.
+fn logs(ctx: &Ctx, dir: &str, stem: &str) -> (Vec<(PathBuf, String)>, bool) {
     let mut found = Vec::new();
+    let mut older = false;
     for entry in ctx.fs.list(dir) {
         let rest = match entry.name.strip_prefix(stem) {
             Some(rest) if rest.is_empty() || rest.starts_with(['.', '-']) => rest,
             _ => continue,
         };
         // Written before the window: nothing in it can be inside.
-        if !ctx
-            .fs
-            .stat(&entry.path)
-            .is_some_and(|s| ctx.in_window(s.written))
-        {
+        let Some(stat) = ctx.fs.stat(&entry.path) else {
+            continue;
+        };
+        if stat.written < ctx.start {
+            older |= stat.size > 0;
             continue;
         }
         let text = if rest.ends_with(".gz") {
@@ -39,7 +41,7 @@ fn logs(ctx: &Ctx, dir: &str, stem: &str) -> Vec<(PathBuf, String)> {
             found.push((entry.path, text));
         }
     }
-    found
+    (found, older)
 }
 
 pub fn gunzip(bytes: &[u8]) -> String {
@@ -70,11 +72,17 @@ pub fn dpkg(ctx: &Ctx) -> Found {
         return found;
     }
     let mut automatic = HashSet::new();
-    for (_, text) in logs(ctx, "/var/log/apt", "history.log") {
+    for (_, text) in logs(ctx, "/var/log/apt", "history.log").0 {
         apt_history(ctx, &text, &mut automatic, &mut found.ran);
     }
-    let logs = logs(ctx, "/var/log", "dpkg.log");
+    let (logs, older) = logs(ctx, "/var/log", "dpkg.log");
+    found.complete = older;
     for (path, text) in &logs {
+        let mut first = text.lines().next().unwrap_or("").split(' ');
+        let first = first.next().zip(first.next());
+        found.complete |= first
+            .and_then(|(day, time)| local(ctx, day, time))
+            .is_some_and(|at| at < ctx.start);
         dpkg_log(ctx, path, text, &automatic, &mut found.events);
     }
     let have_log = ctx.fs.exists("/var/log/dpkg.log");
@@ -214,7 +222,9 @@ pub fn pacman(ctx: &Ctx) -> Found {
     if ctx.os != Os::Linux || !ctx.fs.exists(local_db) {
         return found;
     }
-    for (path, text) in logs(ctx, "/var/log", "pacman.log") {
+    let (logs, older) = logs(ctx, "/var/log", "pacman.log");
+    found.complete = older;
+    for (path, text) in logs {
         pacman_log(ctx, &path, &text, &mut found);
     }
     for entry in ctx.fs.dirs(local_db) {
@@ -236,9 +246,13 @@ fn pacman_log(ctx: &Ctx, path: &Path, text: &str, found: &mut Found) {
         let Some((stamp, rest)) = line.strip_prefix('[').and_then(|l| l.split_once("] ")) else {
             continue;
         };
-        let Some(at) = pacman_time(ctx, stamp).filter(|at| ctx.in_window(*at)) else {
+        let Some(at) = pacman_time(ctx, stamp) else {
             continue;
         };
+        if !ctx.in_window(at) {
+            found.complete |= at < ctx.start;
+            continue;
+        }
         if let Some(command) = rest.strip_prefix("[PACMAN] Running ") {
             found.ran.extend(installer(command.trim_matches('\''), at));
             continue;
@@ -302,7 +316,7 @@ pub fn rpm(ctx: &Ctx) -> Found {
         return found;
     };
     let mut old = HashMap::new();
-    for (_, text) in logs(ctx, "/var/log", "dnf.rpm.log") {
+    for (_, text) in logs(ctx, "/var/log", "dnf.rpm.log").0 {
         dnf_log(ctx, &text, &mut old, &mut found.events);
     }
     for line in list.lines() {
@@ -396,7 +410,9 @@ pub fn apk(ctx: &Ctx) -> Found {
             );
         }
     }
-    for (path, text) in logs(ctx, "/var/log", "apk.log") {
+    let (logs, older) = logs(ctx, "/var/log", "apk.log");
+    found.complete = older;
+    for (path, text) in logs {
         apk_log(ctx, &path, &text, &mut found);
     }
     found
@@ -411,7 +427,9 @@ fn apk_log(ctx: &Ctx, path: &Path, text: &str, found: &mut Found) {
             .strip_prefix("Running `")
             .and_then(|l| l.rsplit_once("` at "))
         {
-            at = apk_time(ctx, time.trim()).filter(|at| ctx.in_window(*at));
+            at = apk_time(ctx, time.trim());
+            found.complete |= at.is_some_and(|at| at < ctx.start);
+            at = at.filter(|at| ctx.in_window(*at));
             if let Some(at) = at {
                 found.ran.extend(installer(command, at));
             }

@@ -68,12 +68,14 @@ pub fn merge(ctx: &Ctx, reports: Vec<Report>, past: &[Snapshot], now: &Snapshot)
             files,
             ran,
             notes,
+            complete,
             ..
         } = found;
         changes.ran.extend(ran);
         changes.notes.extend(notes);
         let mut own: Vec<Event> = net(seen);
-        items_to_events(ctx, name, keep, items, past, now, &mut own);
+        let known: &[Snapshot] = if complete { &[] } else { past };
+        items_to_events(ctx, name, keep, items, known, now, &mut own);
         for file in files {
             own.extend(file_event(ctx, file, past, now));
         }
@@ -474,10 +476,16 @@ fn shadows(ctx: &Ctx, events: &mut Vec<Event>, past: &[Snapshot]) {
             Some(owner) => {
                 owner.kind = owner.kind.min(Kind::Shadow);
                 let note = shadow.notes.first().cloned().unwrap_or_default();
-                let command = if owner.name.split('@').next() == Some(&shadow.name) {
-                    format!("now {note}")
+                // Without an old version nobody knows whether this is new.
+                let now = if owner.act == Act::Installed {
+                    "now "
                 } else {
-                    format!("its {} is now {note}", shadow.name)
+                    ""
+                };
+                let command = if owner.name.split('@').next() == Some(&shadow.name) {
+                    format!("{now}{note}")
+                } else {
+                    format!("its {} is {now}{note}", shadow.name)
                 };
                 owner.notes.insert(0, command);
                 owner.why = format!("{}; {}", owner.why, shadow.why);

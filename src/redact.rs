@@ -112,6 +112,8 @@ enum Inside {
     Indent(usize),
     /// Until this closing mark.
     Until(char),
+    /// Until three quotes, as in TOML and Python.
+    Triple(&'static str),
     /// Until `-----END`.
     Block,
 }
@@ -125,6 +127,7 @@ impl Inside {
                 (!deeper, deeper)
             }
             Inside::Until(mark) => (raw.contains(*mark), true),
+            Inside::Triple(mark) => (raw.contains(mark), true),
             Inside::Block => (raw.contains("-----END"), true),
         }
     }
@@ -137,6 +140,12 @@ fn redact(raw: &str, indent: usize) -> (String, Option<Inside>) {
         let has_mark = rest.trim_start_matches(['"', '\'', ']']).trim_start();
         let named = has_mark.starts_with(['=', ':']);
         let head = values(&raw[..end]);
+        let triple = ["\"\"\"", "'''"]
+            .into_iter()
+            .find(|m| rest.matches(m).count() == 1);
+        if let Some(mark) = triple {
+            return (format!("{head} = {GONE}"), Some(Inside::Triple(mark)));
+        }
         if value.is_empty() || matches!(value.trim(), "|" | ">" | "|-" | ">-" | "[" | "{" | "\\") {
             // The value is on the next lines, if there is one.
             let open = match value.trim() {

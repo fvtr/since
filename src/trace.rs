@@ -1155,7 +1155,7 @@ pub fn answer(ctx: &Ctx, trace: &Trace, events: Vec<Event>) -> Answer {
             touches.push(pull);
         }
     }
-    touches.sort_by(|a, b| (a.rel, -a.event.at).cmp(&(b.rel, -b.event.at)));
+    touches.sort_by_key(|t| (t.rel, -t.event.at));
     Answer {
         checked: checked(ctx, trace),
         touches,

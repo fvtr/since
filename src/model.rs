@@ -280,6 +280,9 @@ pub struct Found {
     pub ran: Vec<crate::sources::history::Ran>,
     /// Said to the user, dim, at the end.
     pub notes: Vec<String>,
+    /// The log reaches back past the start of the window. What isn't in it
+    /// didn't change, whatever an old snapshot says.
+    pub complete: bool,
 }
 
 impl Found {

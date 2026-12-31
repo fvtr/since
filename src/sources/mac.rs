@@ -33,6 +33,7 @@ pub fn install_history(ctx: &Ctx) -> Found {
         })
         .collect();
     entries.sort_by_key(|(at, _)| *at);
+    found.complete = entries.first().is_some_and(|(at, _)| *at < ctx.start);
     for (at, entry) in entries {
         let text = |key: &str| {
             entry

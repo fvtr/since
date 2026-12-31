@@ -223,7 +223,7 @@ fn shadows(ctx: &Ctx, found: &mut Found) {
         let (name, first, hidden, at) = group[0].clone();
         let mut event = Event::new("path", Kind::Shadow, Act::Arrived, &name, at)
             .sure(Sure::File)
-            .note(format!("in front of {}", ctx.short(&hidden)))
+            .note(format!("in front of {}", place(ctx, &hidden)))
             .why(format!(
                 "{} is newer than {} and comes first in PATH",
                 ctx.short(&first),
@@ -240,6 +240,26 @@ fn shadows(ctx: &Ctx, found: &mut Found) {
         }
         found.events.push(event);
     }
+}
+
+/// `~/.nvm (22.4.1)` for `~/.nvm/versions/node/v22.4.1/bin/node`.
+pub fn place(ctx: &Ctx, program: &Path) -> String {
+    let full = ctx.short(program);
+    let slashes = full.replace('\\', "/");
+    for mark in [
+        "/versions/node/",
+        "/versions/",
+        "/toolchains/",
+        "/node-versions/",
+    ] {
+        if let Some((manager, rest)) = slashes.split_once(mark) {
+            let version = rest.split('/').next().unwrap_or("").trim_start_matches('v');
+            if manager.contains("/.") && !version.is_empty() {
+                return format!("{manager} ({version})");
+            }
+        }
+    }
+    full
 }
 
 /// New or changed programs in the PATH folders people and scripts drop things

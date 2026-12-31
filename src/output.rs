@@ -149,6 +149,11 @@ impl Printer<'_> {
         self.style.width.unwrap_or(usize::MAX).max(40)
     }
 
+    /// Names get at most this much of the screen.
+    fn longest_name(&self) -> usize {
+        (self.room().min(100) * 3 / 10).min(24)
+    }
+
     fn dot(&self) -> &'static str {
         if self.style.unicode {
             " · "
@@ -463,11 +468,12 @@ pub fn text(ctx: &Ctx, style: Style, changes: &Changes, looked: &str) -> String 
             None => groups.push((name, vec![event])),
         }
     }
+    let most_name = p.longest_name();
     let names = rows
         .iter()
         .map(|r| width(&r.name))
         .chain(groups.iter().map(|(n, _)| width(n)))
-        .filter(|w| *w <= 24)
+        .map(|w| w.min(most_name))
         .max()
         .unwrap_or(8);
     if !rows.is_empty() {
@@ -510,7 +516,7 @@ fn print_group(
         6
     };
     // A fold that hides one line saves nothing.
-    let single = if list.len() <= most + 1 {
+    let single = if list.len() <= most.saturating_add(1) {
         list.len()
     } else if quiet {
         0
@@ -527,11 +533,13 @@ fn print_group(
         // The group already says these.
         details.retain(|d| d != name && !d.ends_with(&format!(" {name}")));
         let body = room.saturating_sub(indent);
-        let item = cut_name(&row.name, body.max(16));
+        // A version is worth more than the end of a very long name.
+        let keep = (width(&row.change) + 1).min(body / 2);
+        let item = cut_name(&row.name, body - keep);
         let mut used = width(&item);
         let mut line = item.clone();
         if !row.change.is_empty() {
-            let change = cut(&row.change, body.saturating_sub(used + 1).max(8));
+            let change = cut(&row.change, body.saturating_sub(used + 1));
             used += 1 + width(&change);
             line = format!("{line} {}", p.versions(&change));
         }
@@ -552,9 +560,10 @@ fn print_group(
         );
         p.line(&text);
         for under in &row.under {
-            let under = cut(under, body.saturating_sub(2).max(20));
+            let left = (indent + 2).min(p.room().min(100) / 3);
+            let under = cut(under, room.saturating_sub(left));
             let under = p.ink(Ink::Dim, &under);
-            p.line(&format!("{}{under}", " ".repeat(indent + 2)));
+            p.line(&format!("{}{under}", " ".repeat(left)));
         }
     }
     let folded = &list[single..];
@@ -574,8 +583,8 @@ fn print_group(
     } else {
         format!("{}{more}: ", folded.len())
     };
-    let body = room.saturating_sub(indent).clamp(24, 200);
-    let limit = body * 2 - 12;
+    let body = room.saturating_sub(indent).clamp(8, 200);
+    let limit = (body * 2).saturating_sub(12);
     let mut named = 0;
     for event in &order {
         let next = brief(event);
@@ -716,11 +725,12 @@ pub fn command_text(
         .map(|t| width(&short_time(ctx, t.event.at, t.event.sure)))
         .max()
         .unwrap_or(5);
+    let most_name = p.longest_name();
     let names = answer
         .touches
         .iter()
         .map(|t| width(&clean(&t.event.name)))
-        .filter(|w| *w <= 24)
+        .map(|w| w.min(most_name))
         .max()
         .unwrap_or(8);
     let most = if style.all { usize::MAX } else { 12 };
