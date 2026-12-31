@@ -13,8 +13,19 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The files go straight to the draft: nothing is kept in artifact storage.
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" --notes ""
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   build:
+    needs: draft
     strategy:
+      fail-fast: false
       matrix:
         # Started by hand it only builds, without macOS while that costs extra.
         target: ${{ fromJSON((github.ref_type == 'tag' || !github.event.repository.private)
@@ -39,24 +50,29 @@ jobs:
             cp "target/${{ matrix.target }}/release/since" "$name/"
             tar -czf "out/$name.tar.gz" "$name"
           fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.target }}
-          path: out/*
+      - name: try it
+        if: ${{ !(contains(matrix.target, 'aarch64') && runner.os == 'Windows') }}
+        shell: bash
+        run: |
+          ls -l out
+          "target/${{ matrix.target }}/release/since" --version
+          "target/${{ matrix.target }}/release/since" 7d --no-save
+      - if: github.ref_type == 'tag'
+        shell: bash
+        run: gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" out/*
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-  draft:
+  checksums:
     if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: out
-          merge-multiple: true
       - run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir out
           cd out
-          sha256sum * > SHA256SUMS
-          cat SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" --notes "" *
+          sha256sum * > ../SHA256SUMS
+          cat ../SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" ../SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

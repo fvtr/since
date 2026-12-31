@@ -224,11 +224,6 @@ pub fn configs(ctx: &Ctx) -> Found {
         let dated = f != ".copilot/config.json";
         add(ctx.home(f), Kind::Agent, dated);
     }
-    add(
-        support.join("Claude/claude_desktop_config.json"),
-        Kind::Agent,
-        true,
-    );
 
     // Network, and the certificates the system trusts.
     match ctx.os {
@@ -253,20 +248,26 @@ pub fn configs(ctx: &Ctx) -> Found {
     }
 
     // One key of a file that is otherwise all state.
-    let state = ctx.home(".claude.json");
-    if let (Some(bytes), Some(stat)) = (ctx.fs.read(&state), ctx.fs.stat(&state)) {
-        if let Some(servers) = servers(&bytes) {
-            found.files.push(Watched {
-                label: format!("{} (MCP servers)", ctx.short(&state)),
-                path: state,
-                kind: Kind::Agent,
-                secret: false,
-                written: stat.written,
-                bytes: servers.0.into_bytes(),
-                show: Some(servers.1),
-                dated: false,
-            });
-        }
+    for state in [
+        ctx.home(".claude.json"),
+        support.join("Claude/claude_desktop_config.json"),
+    ] {
+        let (Some(bytes), Some(stat)) = (ctx.fs.read(&state), ctx.fs.stat(&state)) else {
+            continue;
+        };
+        let Some(servers) = servers(&bytes) else {
+            continue;
+        };
+        found.files.push(Watched {
+            label: format!("{} (MCP servers)", ctx.short(&state)),
+            path: state,
+            kind: Kind::Agent,
+            secret: false,
+            written: stat.written,
+            bytes: servers.0.into_bytes(),
+            show: Some(servers.1),
+            dated: false,
+        });
     }
     agent_parts(ctx, &mut found);
     trust(ctx, &mut found);
@@ -346,8 +347,8 @@ pub fn watch(ctx: &Ctx, path: &Path, kind: Kind, dated: bool) -> Option<Watched>
     let secret = redact::is_secret_file(path);
     let show = if secret || bytes.len() > SHOW || bytes.contains(&0) {
         None
-    } else if let Some((_, summary)) = servers(&bytes).filter(|_| is_mcp(path)) {
-        Some(summary)
+    } else if is_mcp(path) {
+        servers(&bytes).map(|(_, summary)| summary)
     } else {
         Some(redact::text(&String::from_utf8_lossy(&bytes)))
     };
@@ -366,7 +367,7 @@ pub fn watch(ctx: &Ctx, path: &Path, kind: Kind, dated: bool) -> Option<Watched>
 fn is_mcp(path: &Path) -> bool {
     path.file_name().is_some_and(|n| {
         let n = n.to_string_lossy();
-        n.contains("mcp") || n == "claude_desktop_config.json"
+        n.contains("mcp")
     })
 }
 

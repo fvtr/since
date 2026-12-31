@@ -320,6 +320,18 @@ fn query(rest: &str) -> String {
 /// Versions, paths and hashes of public things (git ids) mostly fall out, and
 /// hiding one too many costs little.
 fn looks_random(word: &str) -> bool {
+    // Tokens in several parts, `MTk4...FMQ.ZnCjm1.XVW7...KWs`.
+    if word.len() >= 50 && !word.contains(['/', '\\', ':', '@', '*', '$', '%']) {
+        let mixed = |p: &str| {
+            p.len() >= 20
+                && p.bytes().any(|b| b.is_ascii_uppercase())
+                && p.bytes().any(|b| b.is_ascii_lowercase())
+                && p.bytes().any(|b| b.is_ascii_digit())
+        };
+        if word.contains('.') && word.split('.').any(mixed) {
+            return true;
+        }
+    }
     if word.len() < 32 || word.contains(['/', '\\', '.', ':', '@', '*', '$', '%']) {
         return false;
     }
@@ -486,7 +498,15 @@ alias gh='ghp_hunter2hunter2hunter2hunter2'
         ] {
             assert!(line(bad).contains(GONE), "{bad} -> {}", line(bad));
         }
+        // Put together here, so that no scanner takes it for a real one.
+        let parts = [
+            "MTAwMDAwMDAwMDAwMDAwMDAw",
+            "Gabc12",
+            "aB3dE5fG7hI9jK1lM3nO5pQ7rS9",
+        ];
+        assert_eq!(line(&parts.join(".")), GONE);
         for fine in [
+            "com.example.some.very.long.bundle.identifier.Helper2.plist",
             "2026-12-24T14:00:00-08:00",
             "/opt/homebrew/Cellar/x265/4.2/lib/libx265.216.dylib",
             "homebrew-cask-versions-and-other-long-names",
