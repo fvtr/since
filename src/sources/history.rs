@@ -76,7 +76,48 @@ fn from_fish(text: &str) -> Vec<Ran> {
     found
 }
 
+/// Flags that take no value. What follows any other flag is left out: it may be
+/// a password.
+const SWITCHES: &[&str] = &[
+    "-g",
+    "--global",
+    "--cask",
+    "--casks",
+    "--formula",
+    "-y",
+    "--yes",
+    "-q",
+    "--quiet",
+    "-v",
+    "--verbose",
+    "-f",
+    "--force",
+    "--locked",
+    "--user",
+    "-U",
+    "--upgrade",
+    "--pre",
+    "-S",
+    "-Syu",
+    "-Syyu",
+    "-R",
+    "-Rs",
+    "-Rns",
+    "--needed",
+    "--noconfirm",
+    "--no-cache",
+    "--greedy",
+    "--system",
+    "--break-system-packages",
+    "--force-reinstall",
+    "--include-deps",
+];
+
 pub fn installer(command: &str, at: i64) -> Option<Ran> {
+    // Anything chained after it is not this command's business.
+    let command = command
+        .split([';', '&', '|', '#', '<', '>', '(', ')', '`'])
+        .next()?;
     let mut words = command.split_whitespace().peekable();
     while words
         .peek()
@@ -170,12 +211,14 @@ pub fn installer(command: &str, at: i64) -> Option<Ran> {
     }
     let mut line = String::from(program);
     let mut names = 0;
+    let mut value = false;
     for word in &rest {
-        // Anything chained after it is not this command's business.
-        if matches!(*word, "&&" | "||" | ";" | "|" | "&" | "#") {
-            break;
-        }
-        let plain = !word.starts_with('-')
+        let is_value = std::mem::replace(
+            &mut value,
+            word.starts_with('-') && !word.contains('=') && !SWITCHES.contains(word),
+        );
+        let plain = !is_value
+            && !word.starts_with('-')
             && word.len() <= 60
             && !word.starts_with(['.', '/', '~'])
             && word
