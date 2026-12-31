@@ -482,10 +482,12 @@ fn mixed(part: &str) -> bool {
 /// hiding one too many costs little.
 fn looks_random(word: &str) -> bool {
     // Tokens in several parts, `MTk4...FMQ.ZnCjm1.XVW7...KWs`.
-    if word.len() >= 50 && !word.contains(['/', '\\', ':', '@', '*', '$', '%']) {
-        if word.contains('.') && word.split('.').any(mixed) {
-            return true;
-        }
+    if word.len() >= 50
+        && word.contains('.')
+        && !word.contains(['/', '\\', ':', '@', '*', '$', '%'])
+        && word.split('.').any(mixed)
+    {
+        return true;
     }
     // Base64 may hold slashes; most paths start with one, or with ~ or a dot.
     if word.len() >= 40
