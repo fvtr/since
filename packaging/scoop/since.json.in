@@ -1,0 +1,35 @@
+{
+    "version": "@VERSION@",
+    "description": "Lists what changed on this computer, and what it could have broken.",
+    "homepage": "https://github.com/fvtr/since",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/fvtr/since/releases/download/v@VERSION@/since-@VERSION@-x86_64-pc-windows-msvc.zip",
+            "hash": "@SHA_x86_64-pc-windows-msvc@",
+            "extract_dir": "since-@VERSION@-x86_64-pc-windows-msvc"
+        },
+        "arm64": {
+            "url": "https://github.com/fvtr/since/releases/download/v@VERSION@/since-@VERSION@-aarch64-pc-windows-msvc.zip",
+            "hash": "@SHA_aarch64-pc-windows-msvc@",
+            "extract_dir": "since-@VERSION@-aarch64-pc-windows-msvc"
+        }
+    },
+    "bin": "since.exe",
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/fvtr/since/releases/download/v$version/since-$version-x86_64-pc-windows-msvc.zip",
+                "extract_dir": "since-$version-x86_64-pc-windows-msvc"
+            },
+            "arm64": {
+                "url": "https://github.com/fvtr/since/releases/download/v$version/since-$version-aarch64-pc-windows-msvc.zip",
+                "extract_dir": "since-$version-aarch64-pc-windows-msvc"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS"
+        }
+    }
+}
