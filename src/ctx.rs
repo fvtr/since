@@ -516,8 +516,27 @@ pub fn run_in(dir: &Path, program: &str, args: &[&str], limit: Duration) -> Opti
         .map(|(_, text)| text)
 }
 
+/// Where a program is, by the full folders in `PATH` only. With `.` or
+/// `node_modules/.bin` in `PATH`, a repository could bring its own `git`.
+#[cfg(unix)]
+fn trusted(program: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(program))
+        .find(|file| {
+            use std::os::unix::fs::PermissionsExt;
+            fs::metadata(file).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+}
+
+/// Windows leaves that to the system, which doesn't look in the current folder.
+#[cfg(not(unix))]
+fn trusted(program: &str) -> Option<PathBuf> {
+    Some(program.into())
+}
+
 fn start(dir: &Path, program: &str, args: &[&str], limit: Duration) -> Option<(bool, String)> {
-    let mut child = Command::new(program)
+    let mut child = Command::new(trusted(program)?)
         .args(args)
         .current_dir(dir)
         .env("LC_ALL", "C")
