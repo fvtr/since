@@ -1136,6 +1136,13 @@ fn quoted(text: &str) -> String {
     format!("`{}`", text.trim())
 }
 
+/// Would GitHub make something of this?
+fn speaks(text: &str) -> bool {
+    text.contains(['@', '<', '[', ']', '*', '_', '#', '&', '\\', '~', '!'])
+        || text.contains("://")
+        || text.contains("www.")
+}
+
 /// The same, only where a word needs it. What is in backticks already stays.
 fn guarded(text: &str) -> String {
     let text = if text.matches('`').count() % 2 == 1 {
@@ -1152,10 +1159,7 @@ fn guarded(text: &str) -> String {
         let words: Vec<String> = part
             .split(' ')
             .map(|word| {
-                if word.contains(['@', '<', '[', ']', '*', '_', '#', '&', '\\', '~', '!'])
-                    || word.contains("://")
-                    || word.contains("www.")
-                {
+                if speaks(word) {
                     quoted(word)
                 } else {
                     word.to_string()
@@ -1220,7 +1224,15 @@ pub fn markdown(
     all: bool,
 ) -> String {
     let public = Public::new(ctx);
-    let cell = |t: &str| guarded(&public.text(t)).replace('|', "\\|");
+    let cell = |t: &str| {
+        let text = public.text(t);
+        let text = if text.contains('`') || speaks(&text) {
+            quoted(&text)
+        } else {
+            text
+        };
+        text.replace('|', "\\|")
+    };
     let name_cell = |t: &str| quoted(&public.text(t)).replace('|', "\\|");
     let since = when::words(&ctx.zoned(ctx.start), &ctx.zoned(ctx.now));
     let mut out = String::new();

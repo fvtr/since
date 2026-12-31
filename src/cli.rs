@@ -189,7 +189,9 @@ fn say(text: &str) -> i32 {
 }
 
 fn fail(message: &str) -> i32 {
-    eprintln!("since: {}", output::clean(message));
+    // Line by line: cleaning takes line breaks out, too.
+    let lines: Vec<String> = message.lines().map(output::clean).collect();
+    eprintln!("since: {}", lines.join("\n"));
     2
 }
 
@@ -313,7 +315,7 @@ fn unknown(what: &str) -> String {
         return format!("\"{what}\" could be two different days, write it like dec 24");
     }
     format!(
-        "\"{what}\" is not a time, a file, a commit or a command\n       try: since yesterday, since 2h, since \"last friday\", since yesterday ffmpeg"
+        "\"{what}\" is not a time, a file, a commit or a command in PATH\n       (aliases and shell functions aren't seen)\n       try: since yesterday, since 2h, since \"last friday\", since yesterday ffmpeg"
     )
 }
 

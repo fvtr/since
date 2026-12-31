@@ -303,6 +303,7 @@ fn questions_that_make_no_sense() {
         assert!(answer.err.contains(expected), "{args:?}: {}", answer.err);
         assert_eq!(answer.out, "", "{args:?}");
     }
+    assert!(m.since(&["blorp"]).err.lines().count() > 1);
     // A file is a moment.
     m.write("~/last good.log", "ok", NOW - 5 * HOUR);
     m.append("~/.zshrc", "x\n", NOW - DAY);

@@ -6,7 +6,7 @@ What changed on this computer since yesterday, and which of it could have broken
 
 One command for macOS, Linux and Windows. It reads what the machine already wrote down: package receipts and logs,
 installer history, the dates of apps and configs. So the first run already answers, there is nothing to set up before
-things break. A run takes less than a quarter of a second.
+things break. Most runs take less than a quarter of a second.
 
 ## install
 

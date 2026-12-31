@@ -201,6 +201,8 @@ fn an_issue_pings_nobody() {
     m.npm("@some-org/tool", "1.0.0", NOW - DAY);
     m.launch_agent("<img src=x>[a](javascript:x)", "/opt/x", NOW - DAY);
     m.launch_agent("@someone", "/opt/x", NOW - DAY);
+    let deep = format!("{}/Library/Application Support/x/run", m.home);
+    m.launch_agent("org.deep", &deep, NOW - DAY);
     let text = m.since(&["2d", "--md"]).out;
     let mut outside = String::new();
     for line in text.lines() {
@@ -210,6 +212,10 @@ fn an_issue_pings_nobody() {
             }
         }
     }
+    assert!(
+        text.contains("`runs ~/Library/Application Support/x/run`"),
+        "{text}"
+    );
     for bad in ["@some-org", "@someone", "<img", "[a]("] {
         assert!(text.contains(bad), "{bad} is not in {text}");
         assert!(!outside.contains(bad), "{bad} outside of code in {text}");
