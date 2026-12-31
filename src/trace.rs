@@ -843,7 +843,8 @@ impl Walk<'_> {
                     paths.push(Path::new("/etc").join(&f));
                 }
             }
-            if ctx.os != Os::Linux {
+            // "Claude" is an app, `claude` is a command; the disk doesn't care.
+            if ctx.os != Os::Linux && ctx.fs.list(ctx.app_support()).iter().any(|e| e.name == *n) {
                 paths.push(ctx.app_support().join(n));
             }
             for prefix in ["/opt/homebrew/etc", "/usr/local/etc"] {
@@ -1340,9 +1341,18 @@ fn unrecorded(ctx: &Ctx, trace: &Trace, i: usize, node: &Node) -> Vec<Touch> {
 }
 
 fn newer_configs(ctx: &Ctx, dir: &Path, depth: usize, files: &mut Vec<(PathBuf, i64)>) {
-    for entry in ctx.fs.list(dir).into_iter().take(400) {
+    let list = ctx.fs.list(dir);
+    // A checkout of somebody's repository is data.
+    if list.iter().any(|e| e.name == ".git") {
+        return;
+    }
+    for entry in list.into_iter().take(400) {
         if files.len() >= 20 {
             return;
+        }
+        // Inside a program's own folder these are its records.
+        if entry.name.starts_with('.') {
+            continue;
         }
         if entry.is_dir {
             if depth < 2 && !entry.name.starts_with('.') && !configs::stateful(&entry.name) {

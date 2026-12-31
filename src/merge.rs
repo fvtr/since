@@ -424,6 +424,31 @@ fn join_reports(ctx: &Ctx, events: &mut Vec<Event>) {
         .filter(|e| !matches!(e.src, "command" | "path" | "apps" | "etc"))
         .flat_map(|e| e.paths.iter().map(|p| (p.clone(), e.src)))
         .collect();
+    // An app that updated itself after Homebrew installed it.
+    let own_updates: Vec<Event> = events.iter().filter(|e| e.src == "apps").cloned().collect();
+    for cask in events
+        .iter_mut()
+        .filter(|e| e.kind == Kind::App && e.src == "homebrew")
+    {
+        let newer = own_updates.iter().find(|app| {
+            app.at > cask.at + 30
+                && app.paths.iter().any(|p| cask.paths.contains(p))
+                && match (&cask.to, &app.to) {
+                    // "1.2" and "1.2-arm64" are the same one.
+                    (Some(a), Some(b)) => !a.starts_with(b.as_str()) && !b.starts_with(a.as_str()),
+                    _ => false,
+                }
+        });
+        if let Some(app) = newer {
+            cask.from = cask.to.take();
+            cask.to.clone_from(&app.to);
+            cask.at = app.at;
+            cask.sure = app.sure;
+            cask.act = Act::Updated;
+            cask.why.clone_from(&app.why);
+            cask.notes.push("updated itself".into());
+        }
+    }
     let covered = |event: &Event| {
         event
             .paths

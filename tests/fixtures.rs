@@ -426,3 +426,52 @@ fn lines_of_a_config_are_known_after_one_run() {
     assert!(text.contains("1 line added"), "{text}");
     assert!(text.contains("+ export PATH=\"$HOME/bin:$PATH\""), "{text}");
 }
+
+/// Homebrew's receipt says what it installed, not what the app made of itself.
+#[test]
+fn a_cask_that_updated_itself() {
+    let m = mac();
+    m.cask("moon", "3.8.5", NOW - 2 * DAY);
+    m.app("Moon", "3.8.7", NOW - DAY);
+    let json = m.json(&["3d"]);
+    let all = json["changes"].as_array().unwrap();
+    assert_eq!(all.len(), 1, "{json}");
+    assert_eq!(all[0]["from"], "3.8.5", "{json}");
+    assert_eq!(all[0]["to"], "3.8.7", "{json}");
+    assert_eq!(all[0]["unix"], NOW - DAY, "{json}");
+    // The same version, written another way, is no update.
+    let m = mac();
+    m.cask("moon", "3.8.5-arm64", NOW - 2 * DAY);
+    m.app("Moon", "3.8.5", NOW - DAY);
+    let json = m.json(&["3d"]);
+    assert_eq!(json["changes"][0]["to"], "3.8.5-arm64", "{json}");
+}
+
+#[test]
+fn only_its_own_config_is_its_config() {
+    let m = mac();
+    m.program("/opt/homebrew/bin/cargo", "x", OLD);
+    m.program("/opt/homebrew/bin/moon", "x", OLD);
+    m.write("~/.cargo/.crates.toml", "b = 1\n", NOW - DAY);
+    m.write("~/.cargo/advisory-dbs/x/.git/HEAD", "ref\n", NOW - DAY);
+    m.write("~/.cargo/advisory-dbs/x/support.toml", "c = 1\n", NOW - DAY);
+    // The settings of an app called Moon, on a disk that ignores case.
+    m.write(
+        "~/Library/Application Support/Moon/config.json",
+        "{}\n",
+        NOW - DAY,
+    );
+    let names = |name: &str| -> Vec<String> {
+        m.json(&["2d", name])["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["relation"] == "its config")
+            .map(|c| c["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(names("cargo"), [""; 0]);
+    m.write("~/.cargo/config.toml", "a = 1\n", NOW - DAY);
+    assert_eq!(names("cargo"), ["~/.cargo/config.toml"]);
+    assert_eq!(names("moon"), [""; 0]);
+}
