@@ -49,7 +49,7 @@ jobs:
         run: |
           name="since-${GITHUB_REF_NAME#v}-${{ matrix.target }}"
           mkdir "$name" out
-          cp README.md LICENSE "$name/"
+          cp README.md LICENSE THIRD-PARTY.txt "$name/"
           if [ "$RUNNER_OS" = Windows ]; then
             cp "target/${{ matrix.target }}/release/since.exe" "$name/"
             7z a "out/$name.zip" "$name" >/dev/null

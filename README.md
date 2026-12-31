@@ -115,4 +115,4 @@ and `libc` and `windows-sys` for the system calls.
 
 ## licence
 
-MIT
+MIT. The crates inside it and their licences are in [THIRD-PARTY.txt](THIRD-PARTY.txt).
