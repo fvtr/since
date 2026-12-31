@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::ctx::{run_in, Ctx};
+use crate::ctx::{run_in, Ctx, Os};
 use crate::model::{Act, Event, Found, Kind};
 
 const LIMIT: Duration = Duration::from_millis(2500);
@@ -35,11 +35,71 @@ pub fn repository(ctx: &Ctx, dir: &Path) -> Option<(PathBuf, PathBuf)> {
     None
 }
 
-/// Runs git without letting the repository's own config start programs.
+/// Runs git without letting the repository's own config start programs or
+/// reach the network.
 pub fn git(top: &Path, args: &[&str]) -> Option<String> {
-    let mut all = vec!["-c", "core.fsmonitor=false", "--no-pager"];
+    let mut all = vec![
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "log.showSignature=false",
+        "--no-pager",
+    ];
     all.extend(args);
     run_in(top, "git", &all, LIMIT)
+}
+
+/// A filter (`filter.x.clean`) is a program that git starts to compare files,
+/// and a repository can bring its own. Options that switch them all off, or
+/// `None` when that isn't possible.
+fn no_filters(ctx: &Ctx, top: &Path, git_dir: &Path) -> Option<Vec<String>> {
+    let shared = ctx
+        .fs
+        .text(git_dir.join("commondir"))
+        .map_or_else(|| git_dir.to_path_buf(), |c| git_dir.join(c.trim()));
+    let has_some = [shared.join("config"), git_dir.join("config.worktree")]
+        .iter()
+        .filter_map(|f| ctx.fs.text(f))
+        .map(|t| t.to_lowercase())
+        .any(|t| t.contains("filter") || t.contains("include"));
+    let mut off = Vec::new();
+    if !has_some {
+        return Some(off);
+    }
+    let names = git(
+        top,
+        &["config", "--includes", "--name-only", "--list", "-z"],
+    )?;
+    for name in names.split('\0').filter(|n| n.starts_with("filter.")) {
+        // `-c` ends the name at the first `=`.
+        if name.contains('=') {
+            return None;
+        }
+        let value = if name.ends_with(".required") {
+            "false"
+        } else {
+            ""
+        };
+        off.push("-c".into());
+        off.push(format!("{name}={value}"));
+    }
+    Some(off)
+}
+
+/// On a Mac without the Command Line Tools, `/usr/bin/git` opens a dialog that
+/// offers to install them.
+fn only_a_stub(ctx: &Ctx) -> bool {
+    ctx.os == Os::Mac
+        && super::path::find(ctx, "git")
+            .first()
+            .is_some_and(|g| g.starts_with("/usr/bin"))
+        && ![
+            "/Library/Developer/CommandLineTools/usr/bin/git",
+            "/var/db/xcode_select_link",
+            "/Applications/Xcode.app/Contents/Developer",
+        ]
+        .iter()
+        .any(|p| ctx.fs.exists(p))
 }
 
 struct Move {
@@ -57,6 +117,9 @@ pub fn project(ctx: &Ctx) -> Found {
     let Some((top, git_dir)) = repository(ctx, &ctx.cwd) else {
         return found;
     };
+    if only_a_stub(ctx) {
+        return found;
+    }
     let moves = ctx
         .fs
         .tail(git_dir.join("logs/HEAD"), 4 << 20)
@@ -133,23 +196,29 @@ pub fn project(ctx: &Ctx) -> Found {
             found.events.push(event);
         }
     }
-    let diff = git(
-        &top,
-        &[
+    let diff = no_filters(ctx, &top, &git_dir).map(|off| {
+        let mut args: Vec<&str> = off.iter().map(String::as_str).collect();
+        args.extend([
             "-c",
             "core.quotePath=false",
             "diff",
             "--raw",
             "--no-ext-diff",
             "--no-renames",
+            // Looking into a submodule would use the submodule's config.
+            "--ignore-submodules=dirty",
             "--abbrev=40",
             &base,
             "--",
-        ],
-    );
+        ]);
+        git(&top, &args)
+    });
     match diff {
-        Some(diff) => tracked(ctx, &top, &base, &diff, &mut found),
+        Some(Some(diff)) => tracked(ctx, &top, &base, &diff, &mut found),
         None => found
+            .notes
+            .push("project: its git config has odd filters, lockfiles not compared".into()),
+        Some(None) => found
             .notes
             .push("project: git didn't answer in time, lockfiles not compared".into()),
     }
@@ -200,6 +269,11 @@ fn reflog(text: &str) -> Vec<Move> {
             let (old, new, who) = (ids.next()?, ids.next()?, ids.next()?);
             let mut tail = who.rsplit(' ');
             tail.next()?; // the zone
+                          // These become arguments of git, and `--output=x` is not an id.
+            let id = |t: &str| t.len() >= 40 && t.bytes().all(|b| b.is_ascii_hexdigit());
+            if !id(old) || !id(new) {
+                return None;
+            }
             Some(Move {
                 at: tail.next()?.parse().ok()?,
                 old: old.into(),
