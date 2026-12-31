@@ -37,12 +37,18 @@ pub fn clean(text: &str) -> String {
     let safe: String = text
         .chars()
         .map(|c| if c == '\t' { ' ' } else { c })
-        .filter(|c| {
-            !c.is_control()
-                && !matches!(*c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
-        })
+        .filter(|c| !c.is_control() && !unseen(*c))
         .collect();
     redact::line(&safe)
+}
+
+/// Characters that show nothing: they turn the writing direction around or make
+/// two different names look the same.
+fn unseen(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+        | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}'
+        | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 /// Columns a terminal uses for this text.
@@ -1066,8 +1072,91 @@ impl Public {
         if let Some(user) = &self.user {
             out = replace_word(&out, user, "<user>");
         }
-        out
+        hide_addresses(&out)
     }
+}
+
+/// `jane@example.com` -> `<email>`. Not `git@github.com`, not `tool@1.2.3`.
+fn hide_addresses(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('@') {
+        let part = |c: char| c.is_ascii_alphanumeric() || "._%+-".contains(c);
+        let start = rest[..at].rfind(|c| !part(c)).map_or(0, |i| {
+            i + rest[i..].chars().next().map_or(1, char::len_utf8)
+        });
+        let tail = &rest[at + 1..];
+        let end = tail
+            .find(|c: char| !(c.is_ascii_alphanumeric() || ".-".contains(c)))
+            .unwrap_or(tail.len());
+        let host = tail[..end].trim_end_matches('.');
+        let is_one = start < at
+            && &rest[start..at] != "git"
+            && host.starts_with(|c: char| c.is_ascii_alphabetic())
+            && host.rsplit_once('.').is_some_and(|(_, last)| {
+                last.len() > 1 && last.bytes().all(|b| b.is_ascii_alphabetic())
+            });
+        if is_one {
+            out.push_str(&rest[..start]);
+            out.push_str("<email>");
+            rest = &tail[host.len()..];
+        } else {
+            out.push_str(&rest[..=at]);
+            rest = tail;
+        }
+    }
+    out + rest
+}
+
+/// `name = Jane Doe` in a git config.
+fn hide_name(line: &str) -> String {
+    match line.split_once('=') {
+        Some((key, _)) if key.trim_start_matches(['+', '-', ' ']).trim() == "name" => {
+            format!("{key}= <name>")
+        }
+        _ => line.to_string(),
+    }
+}
+
+/// Text in backticks. GitHub turns `@name` into a notification, `#1` into a
+/// link and `<b>` into HTML anywhere else.
+fn quoted(text: &str) -> String {
+    let text = text.replace('`', "'");
+    if text.trim().is_empty() {
+        return String::new();
+    }
+    format!("`{}`", text.trim())
+}
+
+/// The same, only where a word needs it. What is in backticks already stays.
+fn guarded(text: &str) -> String {
+    let text = if text.matches('`').count() % 2 == 1 {
+        text.replace('`', "'")
+    } else {
+        text.to_string()
+    };
+    let mut out = Vec::new();
+    for (i, part) in text.split('`').enumerate() {
+        if i % 2 == 1 {
+            out.push(part.to_string());
+            continue;
+        }
+        let words: Vec<String> = part
+            .split(' ')
+            .map(|word| {
+                if word.contains(['@', '<', '[', ']', '*', '_', '#', '&', '\\', '~', '!'])
+                    || word.contains("://")
+                    || word.contains("www.")
+                {
+                    quoted(word)
+                } else {
+                    word.to_string()
+                }
+            })
+            .collect();
+        out.push(words.join(" "));
+    }
+    out.join("`")
 }
 
 /// `/Users/someone/x` -> `/Users/<user>/x`, whoever it is.
@@ -1096,7 +1185,7 @@ fn replace_word(text: &str, word: &str, with: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     let part = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-    while let Some(at) = rest.find(word) {
+    while let Some(at) = rest.to_ascii_lowercase().find(&word.to_ascii_lowercase()) {
         let before = out
             .chars()
             .last()
@@ -1105,7 +1194,7 @@ fn replace_word(text: &str, word: &str, with: &str) -> String {
         let after = rest[at + word.len()..].chars().next();
         out.push_str(&rest[..at]);
         out.push_str(if part(before) || part(after) {
-            word
+            &rest[at..at + word.len()]
         } else {
             with
         });
@@ -1123,12 +1212,16 @@ pub fn markdown(
     all: bool,
 ) -> String {
     let public = Public::new(ctx);
-    let cell = |t: &str| public.text(t).replace('|', "\\|").replace('\n', " ");
+    let cell = |t: &str| guarded(&public.text(t)).replace('|', "\\|");
+    let name_cell = |t: &str| quoted(&public.text(t)).replace('|', "\\|");
     let since = when::words(&ctx.zoned(ctx.start), &ctx.zoned(ctx.now));
     let mut out = String::new();
     let count = command.map_or(changes.events.len(), |(_, a)| a.touches.len());
     let about = command.map_or(String::new(), |(t, _)| {
-        format!(" that could have affected `{}`", public.text(&t.name))
+        format!(
+            " that could have affected {}",
+            quoted(&public.text(&t.name))
+        )
     });
     let system = if system.is_empty() {
         String::new()
@@ -1142,7 +1235,7 @@ pub fn markdown(
     );
     if let Some((trace, answer)) = command {
         for line in sentences(ctx, trace, answer) {
-            let _ = writeln!(out, "{}", public.text(&line));
+            let _ = writeln!(out, "{}", guarded(&public.text(&line)));
         }
         let _ = writeln!(out);
     }
@@ -1189,14 +1282,17 @@ pub fn markdown(
         let _ = writeln!(
             out,
             "| {rough}{time} | {} | {} | {} |",
-            cell(&event.name),
+            name_cell(&event.name),
             cell(&change(event)),
             details.join(", ")
         );
-        if !event.diff.is_empty() && event.src != "path" {
+        // Lines of config files name servers and people. Only when asked for.
+        if !event.diff.is_empty() && event.src != "path" && (all || event.kind == Kind::Project) {
+            let git = event.name.contains("gitconfig") || event.name.contains("git/config");
+            let line = |l: &String| public.text(&if git { hide_name(l) } else { l.clone() });
             diffs.insert(
-                public.text(&event.name),
-                event.diff.iter().map(|l| public.text(l)).collect(),
+                quoted(&public.text(&event.name)),
+                event.diff.iter().map(line).collect(),
             );
         }
     }
@@ -1244,8 +1340,19 @@ mod tests {
             "runs /home/<user>/x and C:\\Users\\<user>\\y"
         );
         assert_eq!(
-            public.text("com.jane.agent janet"),
+            public.text("com.Jane.agent janet"),
             "com.<user>.agent janet"
         );
+        assert_eq!(
+            public.text("+ email = j.d@mail.example, git@github.com:x/y tool@1.2.3 @scope/x"),
+            "+ email = <email>, git@github.com:x/y tool@1.2.3 @scope/x"
+        );
+    }
+
+    #[test]
+    fn markdown_that_does_nothing() {
+        assert_eq!(guarded("a @b `@c` <d>"), "a `@b` `@c` `<d>`");
+        assert_eq!(guarded("a ` @b"), "a ' `@b`");
+        assert_eq!(quoted("a`b"), "`a'b`");
     }
 }
