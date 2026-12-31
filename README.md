@@ -6,7 +6,7 @@ What changed on this computer since yesterday, and which of it could have broken
 
 One command for macOS, Linux and Windows. It reads what the machine already wrote down: package receipts and logs,
 installer history, the dates of apps and configs. So the first run already answers, there is nothing to set up before
-things break.
+things break. A run takes less than a quarter of a second.
 
 ## install
 
@@ -51,10 +51,14 @@ It says "could have", because that is all a date can tell you.
 | packages | Homebrew, MacPorts | Homebrew | scoop, Chocolatey |
 | apps | `/Applications` | with the packages | the "Installed apps" list, which is where winget and MSI end up |
 | starts by itself | launch agents and daemons | systemd units, cron, autostart | Run keys, services, the Startup folder |
-| everywhere | npm, pnpm, bun, pip, pipx, uv, gem, cargo, go, rustup, nvm, mise and other version managers |||
-| editors | extensions of VS Code, its forks and JetBrains |||
-| config | shell, git, ssh, npm, docker, editors, `hosts`, and the settings, skills and MCP servers of coding agents |||
-| here | the repository around you: branch, pulls, lockfiles, build config, new `.env` files |||
+
+And on all three:
+
+- packages and tools: npm, pnpm, bun, pip, pipx, uv, gem, cargo, go, rustup, nvm, mise and other version managers
+- editor extensions: VS Code, its forks and JetBrains
+- configs: shell, git, ssh, npm, docker, editors, `hosts`, and the settings, skills and MCP servers of coding agents
+- `PATH`: new folders, new commands, and what hides what
+- the repository around you: branch, pulls, lockfiles, build config, new `.env` files
 
 A `~` in front of a time means it's the date of a file or falls between two runs, not a record.
 

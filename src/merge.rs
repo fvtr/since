@@ -430,6 +430,20 @@ fn join_reports(ctx: &Ctx, events: &mut Vec<Event>) {
             .iter()
             .any(|p| installs.iter().any(|(i, _)| p.starts_with(i)))
     };
+    // A new Python brings these along.
+    let runtimes: Vec<(PathBuf, i64)> = events
+        .iter()
+        .filter(|e| e.kind == Kind::Runtime && e.src != "pip")
+        .flat_map(|e| e.paths.iter().map(|p| (p.clone(), e.at)))
+        .collect();
+    let came_along = |event: &Event| {
+        matches!(event.name.as_str(), "pip" | "setuptools" | "wheel")
+            && event.paths.iter().any(|p| {
+                runtimes
+                    .iter()
+                    .any(|(r, at)| p.starts_with(r) && (event.at - at).abs() < 600)
+            })
+    };
     // Installer runs of the same minute explain generated files in /etc.
     let runs: Vec<i64> = events
         .iter()
@@ -447,6 +461,7 @@ fn join_reports(ctx: &Ctx, events: &mut Vec<Event>) {
         .map(|e| (e.name.to_lowercase(), e.at))
         .collect();
     events.retain(|event| match event.src {
+        "pip" => !came_along(event),
         "command" => !covered(event) && !cargo_made(ctx, event),
         "apps" => !covered(event),
         "etc" => !covered(event),

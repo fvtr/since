@@ -352,6 +352,24 @@ fn a_missing_library_is_named() {
 }
 
 #[test]
+fn a_new_python_brings_pip_along() {
+    let m = mac();
+    let python = "~/.local/share/uv/python/cpython-3.13.9-macos-aarch64-none";
+    m.program(&format!("{python}/bin/python3.13"), "x", NOW - HOUR);
+    m.write(&format!("{python}/BUILD"), "x", NOW - HOUR);
+    let site = format!("{python}/lib/python3.13/site-packages");
+    m.python_package(&site, "pip", "26.3", NOW - HOUR);
+    m.python_package(&site, "setuptools", "84.0", NOW - HOUR);
+    let changes = m.changes(&["yesterday"]);
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert!(changes[0].contains("python"), "{changes:?}");
+    // Upgraded later on its own: that one counts.
+    m.python_package(&site, "pip", "26.4", NOW - 60);
+    let changes = m.changes(&["yesterday"]);
+    assert_eq!(changes.len(), 2, "{changes:?}");
+}
+
+#[test]
 fn a_new_node_in_front_of_the_old_one() {
     let mut m = mac();
     m.path = format!(
