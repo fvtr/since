@@ -8,6 +8,7 @@ use crate::ctx::Ctx;
 use crate::model::{newer, package_kind, Act, Event, Found, Item, Kind, Sure, Watched};
 use crate::snapshot::{hash, Remembered, Snapshot, Thing};
 use crate::sources::history::{self, Ran};
+use crate::sources::path::place;
 use crate::sources::Report;
 
 /// What the output needs.
@@ -451,6 +452,49 @@ fn shadows(ctx: &Ctx, events: &mut Vec<Event>, past: &[Snapshot]) {
     let (hidden, mut rest): (Vec<Event>, Vec<Event>) = std::mem::take(events)
         .into_iter()
         .partition(|e| e.src == "path" && e.kind == Kind::Shadow && e.sure == Sure::File);
+    // "node was found there, now here": the package that put it here says it in
+    // one line.
+    let mut moved = Vec::new();
+    rest.retain(|e| {
+        let is_move = e.src == "path" && e.kind == Kind::Shadow;
+        if is_move {
+            moved.push(e.clone());
+        }
+        !is_move
+    });
+    for mut event in moved {
+        let before = event.from.take().unwrap_or_default();
+        let after = event.to.take().unwrap_or_default();
+        let full = |p: &str| match p.strip_prefix("~/") {
+            Some(inside) => ctx.home(inside),
+            None => PathBuf::from(p),
+        };
+        let real = ctx
+            .fs
+            .canonical(full(&after))
+            .unwrap_or_else(|| full(&after));
+        let was = place(ctx, &full(&before));
+        let owner = rest.iter_mut().find(|e| {
+            e.kind != Kind::Command
+                && e.act != Act::Removed
+                && e.paths.iter().any(|own| real.starts_with(own))
+        });
+        // Only when the old one is still there is the new one in front of it.
+        if let Some(owner) = owner.filter(|_| ctx.fs.exists(full(&before))) {
+            owner.kind = owner.kind.min(Kind::Shadow);
+            let note = if owner.name.split('@').next() == Some(&event.name) {
+                format!("now in front of {was}")
+            } else {
+                format!("its {} is now in front of {was}", event.name)
+            };
+            owner.notes.insert(0, note);
+            owner.paths.push(full(&after));
+            continue;
+        }
+        event.from = Some(was);
+        event.to = Some(place(ctx, &full(&after)));
+        rest.push(event);
+    }
     for shadow in hidden {
         // The last run already found this one first.
         let known = shadow.paths.iter().any(|p| {
@@ -472,7 +516,8 @@ fn shadows(ctx: &Ctx, events: &mut Vec<Event>, past: &[Snapshot]) {
         });
         match owner {
             Some(owner)
-                if matches!(owner.act, Act::Updated | Act::Downgraded | Act::Reinstalled) => {}
+                if matches!(owner.act, Act::Updated | Act::Downgraded | Act::Reinstalled)
+                    || owner.notes.iter().any(|n| n.contains("in front of ")) => {}
             Some(owner) => {
                 owner.kind = owner.kind.min(Kind::Shadow);
                 let note = shadow.notes.first().cloned().unwrap_or_default();

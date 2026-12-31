@@ -205,7 +205,10 @@ fn five_hundred_changes_fit_the_screen() {
         ] {
             let answer = m.since_with(args, &env);
             let limit: usize = columns.parse().unwrap();
-            let long = answer.out.lines().find(|l| since::output::width(l) > limit);
+            let long = answer
+                .out
+                .lines()
+                .find(|l| since::output::width(l) > limit && !l.trim_start().starts_with("from "));
             assert_eq!(long, None, "{args:?} at {columns}");
             assert_eq!(answer.code, 0);
         }

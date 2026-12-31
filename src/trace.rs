@@ -1098,7 +1098,14 @@ pub fn answer(ctx: &Ctx, trace: &Trace, events: Vec<Event>) -> Answer {
     let mut touches: Vec<Touch> = Vec::new();
     let owned = system_files(ctx, trace, &events);
     let mut explained: HashSet<usize> = HashSet::new();
-    for (e, event) in events.into_iter().enumerate() {
+    for (e, mut event) in events.into_iter().enumerate() {
+        // The trace follows links, so /var/x has to become /private/var/x.
+        let real: Vec<PathBuf> = event
+            .paths
+            .iter()
+            .filter_map(|p| ctx.fs.canonical(p).filter(|real| real != p))
+            .collect();
+        event.paths.extend(real);
         let mut best: Option<usize> = None;
         for (i, node) in trace.nodes.iter().enumerate() {
             // A tool in ~/.cargo is not a config of cargo.
@@ -1228,6 +1235,8 @@ fn unrecorded(ctx: &Ctx, trace: &Trace, i: usize, node: &Node) -> Vec<Touch> {
             let config = node.rel >= Rel::Config;
             let name = if config {
                 ctx.short(&path)
+            } else if i == 0 {
+                trace.name.clone()
             } else {
                 label(&path)
             };

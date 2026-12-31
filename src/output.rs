@@ -252,6 +252,8 @@ struct Row {
     change: String,
     details: Vec<String>,
     under: Vec<String>,
+    /// Never cut: somebody may want to open that file.
+    why: Option<String>,
     warn: bool,
 }
 
@@ -289,6 +291,7 @@ impl Printer<'_> {
         }
         details.extend(notes);
         let mut under: Vec<String> = Vec::new();
+        let mut why = None;
         let show = if self.style.all { usize::MAX } else { 4 };
         let is_list = event.src == "path";
         if !is_list && event.kind != Kind::Project || self.style.all {
@@ -301,7 +304,7 @@ impl Printer<'_> {
             }
         }
         if self.style.why && !event.why.is_empty() {
-            under.push(format!("from {}", clean(&event.why)));
+            why = Some(format!("from {}", clean(&event.why)));
         }
         Row {
             time: self.time(event),
@@ -309,6 +312,7 @@ impl Printer<'_> {
             change: clean(&change),
             details,
             under,
+            why,
             warn: event.kind == Kind::Shadow,
         }
     }
@@ -377,6 +381,10 @@ impl Printer<'_> {
                 let under = cut(under, room.saturating_sub(start + 2));
                 let under = self.ink(Ink::Dim, &under);
                 self.line(&format!("{}{under}", " ".repeat(start + 2)));
+            }
+            if let Some(why) = &row.why {
+                let why = self.ink(Ink::Dim, why);
+                self.line(&format!("{}{why}", " ".repeat(start + 2)));
             }
         }
     }
@@ -520,8 +528,8 @@ fn print_group(
     } else {
         6
     };
-    // A fold that hides one line saves nothing.
-    let single = if list.len() <= most.saturating_add(1) {
+    // Libraries fold as a whole; elsewhere hiding a single line saves nothing.
+    let single = if list.len() <= most.saturating_add(usize::from(!quiet)) {
         list.len()
     } else if quiet {
         0
@@ -569,6 +577,11 @@ fn print_group(
             let under = cut(under, room.saturating_sub(left));
             let under = p.ink(Ink::Dim, &under);
             p.line(&format!("{}{under}", " ".repeat(left)));
+        }
+        if let Some(why) = &row.why {
+            let left = (indent + 2).min(p.room().min(100) / 3);
+            let why = p.ink(Ink::Dim, why);
+            p.line(&format!("{}{why}", " ".repeat(left)));
         }
     }
     let folded = &list[single..];
@@ -667,12 +680,14 @@ fn footer(p: &mut Printer, changes: &Changes, sources: &[&str]) {
         }
     }
     let mut notes: Vec<String> = Vec::new();
-    if p.rough {
-        notes.push("~ roughly: the date of a file, not of a record".into());
-    }
-    if p.between {
-        let or = if p.rough { "  or: " } else { "~ roughly: " };
-        notes.push(format!("{or}it changed between two runs of since"));
+    let what = match (p.rough, p.between) {
+        (true, true) => "the date of a file, or some time between two runs of since",
+        (true, false) => "the date of a file, not of a record",
+        (false, true) => "some time between two runs of since",
+        _ => "",
+    };
+    if !what.is_empty() {
+        notes.push(format!("~ roughly: {what}"));
     }
     notes.extend(changes.notes.iter().map(|n| clean(n)));
     if !notes.is_empty() {
@@ -776,6 +791,7 @@ pub fn command_text(
                 change: String::new(),
                 details: vec![format!("{}, ...", some.join(", "))],
                 under: Vec::new(),
+                why: None,
                 warn: false,
             });
         }

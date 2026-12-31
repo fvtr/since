@@ -509,6 +509,17 @@ pub fn dylib(name: &str) -> String {
     format!("/opt/homebrew/opt/{name}/lib/lib{name}.dylib")
 }
 
+const LIBRARIES: &[(&str, &str)] = &[
+    ("dav1d", "1.5.2"),
+    ("harfbuzz", "12.2.0"),
+    ("libvpx", "1.15.2"),
+    ("openssl@3", "3.6.0"),
+    ("sqlite", "3.51.1"),
+    ("x264", "r3222"),
+    ("x265", "4.1"),
+    ("zstd", "1.5.7"),
+];
+
 /// A Mac of somebody who writes software, untouched for three months.
 pub fn mac() -> Machine {
     mac_of("/Users/sam")
@@ -520,8 +531,8 @@ pub fn mac_of(home: &str) -> Machine {
         home,
         "/opt/homebrew/bin:/usr/local/bin:~/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
     );
-    for name in ["x264", "x265", "libvpx", "openssl@3", "sqlite", "zstd"] {
-        m.brew_library(name, "4.1", OLD, &[LIB]);
+    for (name, version) in LIBRARIES {
+        m.brew_library(name, version, OLD, &[LIB]);
     }
     let libs: Vec<String> = ["x264", "x265", "openssl@3"].map(dylib).to_vec();
     let mut libs: Vec<&str> = libs.iter().map(String::as_str).collect();

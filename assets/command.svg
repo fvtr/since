@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="722" height="404" viewBox="0 0 722 404" role="img">
+<title>since yesterday ffmpeg</title>
+<style>text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace;white-space:pre;fill:#d7dae0}.d{fill:#7f8694}.a{fill:#6cc7d6}.w{fill:#e0b05c}.b{fill:#f4f5f7;font-weight:600}</style>
+<rect width="100%" height="100%" rx="10" fill="#15171c"/>
+<text class="d" x="24.00" y="34" textLength="8.43" xml:space="preserve">$</text>
+<text x="40.86" y="34" textLength="185.46" xml:space="preserve">since yesterday ffmpeg</text>
+<text class="b" x="40.86" y="74" textLength="50.58" xml:space="preserve">ffmpeg</text>
+<text class="d" x="108.30" y="74" textLength="590.10" xml:space="preserve">/opt/homebrew/bin/ffmpeg -&gt; /opt/homebrew/Cellar/ffmpeg/8.0/bin/ffmpeg</text>
+<text x="40.86" y="114" textLength="623.82" xml:space="preserve">`ffmpeg` itself didn't change. `x265`, a library it loads, went 4.1 -&gt; 4.2</text>
+<text x="40.86" y="134" textLength="160.17" xml:space="preserve">yesterday at 14:02.</text>
+<text class="d" x="40.86" y="174" textLength="345.63" xml:space="preserve">could have affected it, most direct first</text>
+<text class="d" x="40.86" y="194" textLength="75.87" xml:space="preserve">Wed 14:02</text>
+<text class="b" x="133.59" y="194" textLength="33.72" xml:space="preserve">x265</text>
+<text class="d" x="217.89" y="194" textLength="50.58" xml:space="preserve">4.1 -&gt;</text>
+<text class="a" x="276.90" y="194" textLength="25.29" xml:space="preserve">4.2</text>
+<text class="d" x="319.05" y="194" textLength="244.47" xml:space="preserve">a library it loads · homebrew</text>
+<text class="d" x="40.86" y="234" textLength="278.19" xml:space="preserve">could have affected every command</text>
+<text class="d" x="40.86" y="254" textLength="42.15" xml:space="preserve">09:41</text>
+<text class="b" x="133.59" y="254" textLength="67.44" xml:space="preserve">~/.zshrc</text>
+<text class="a" x="217.89" y="254" textLength="101.16" xml:space="preserve">1 line added</text>
+<text class="d" x="335.91" y="254" textLength="101.16" xml:space="preserve">PATH changed</text>
+<text class="d" x="150.45" y="274" textLength="303.48" xml:space="preserve">+ export PATH="$HOME/.bun/bin:$PATH"</text>
+<text class="d" x="40.86" y="314" textLength="396.21" xml:space="preserve">checked: 3 libraries, 3 helpers, 7 PATH folders</text>
+<text class="d" x="40.86" y="354" textLength="143.31" xml:space="preserve">commands that ran</text>
+<text class="d" x="40.86" y="374" textLength="75.87" xml:space="preserve">Wed 14:01</text>
+<text x="133.59" y="374" textLength="101.16" xml:space="preserve">brew upgrade</text>
+</svg>

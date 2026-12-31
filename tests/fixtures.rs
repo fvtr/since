@@ -356,6 +356,38 @@ fn a_new_node_in_front_of_the_old_one() {
 }
 
 #[test]
+fn a_command_that_moved_is_one_line() {
+    let mut m = mac();
+    m.path = format!(
+        "/opt/homebrew/bin:{}/.nvm/versions/node/v22.4.1/bin:/usr/bin:/bin",
+        m.home
+    );
+    m.brew_remove("node", "26.3.0");
+    m.remove("/opt/homebrew/bin/node");
+    m.earlier_run(NOW - 3 * DAY);
+    m.brew_program("node", "26.4.0", NOW - DAY, &[]);
+    assert_eq!(m.changes(&["2d"]), ["homebrew node ? -> 26.4.0"]);
+    let text = m.since(&["2d", "--no-save"]).out;
+    assert!(
+        text.contains("26.4.0 (new)  homebrew · now in front of ~/.nvm (22.4.1)"),
+        "{text}"
+    );
+    // And back again.
+    m.now = NOW + DAY;
+    m.since(&["2d"]);
+    m.brew_remove("node", "26.4.0");
+    m.remove("/opt/homebrew/bin/node");
+    m.now = NOW + 3 * DAY;
+    assert_eq!(
+        m.changes(&["yesterday"]),
+        [
+            "homebrew node 26.4.0 -> ?",
+            "path node /opt/homebrew/bin/node -> ~/.nvm (22.4.1)"
+        ]
+    );
+}
+
+#[test]
 fn lines_of_a_config_are_known_after_one_run() {
     let m = mac();
     m.earlier_run(NOW - 3 * DAY);
