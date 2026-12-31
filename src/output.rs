@@ -945,7 +945,7 @@ pub fn sentences(ctx: &Ctx, trace: &Trace, answer: &Answer) -> Vec<String> {
             out.push(format!("Nothing `{name}` uses changed since {since}."));
             if let Some(wide) = answer.touches.first() {
                 out.push(format!(
-                    "Every command depends on `{}`, though: it {}.",
+                    "`{}` could affect every command, though: it {}.",
                     tame(&wide.event.name),
                     tell(wide)
                 ));
