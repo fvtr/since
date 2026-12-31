@@ -37,7 +37,13 @@ pub fn system(ctx: &Ctx) -> Found {
         ),
     ] {
         if let Some(value) = win::text(hive, key, "Path") {
-            let dirs: Vec<&str> = value.split(';').filter(|d| !d.is_empty()).collect();
+            // `%USERPROFILE%\bin` and `C:\Users\me\bin` are the same folder, and
+            // installers rewrite one as the other.
+            let dirs: Vec<String> = value
+                .split(';')
+                .filter(|d| !d.trim().is_empty())
+                .map(|d| ctx.short(expand(ctx, d.trim()).trim_end_matches('\\')))
+                .collect();
             found.facts.insert(name.into(), dirs.join("\n"));
         }
         if let Some(at) = win::written(hive, key).filter(|at| ctx.in_window(*at)) {
@@ -50,6 +56,26 @@ pub fn system(ctx: &Ctx) -> Found {
         }
     }
     found
+}
+
+/// `%NAME%` replaced by its value; unknown names stay.
+fn expand(ctx: &Ctx, text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('%') {
+        out.push_str(before);
+        match after.split_once('%') {
+            Some((name, tail)) if ctx.var(name).is_some() => {
+                out.push_str(ctx.var(name).unwrap_or_default());
+                rest = tail;
+            }
+            _ => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out + rest
 }
 
 /// What "Installed apps" shows.
@@ -411,9 +437,19 @@ fn setup_time(ctx: &Ctx, stamp: &str) -> Option<i64> {
 
 pub fn scoop(ctx: &Ctx) -> Found {
     let mut found = Found::inventory();
-    let root = ctx.var_dir("SCOOP").unwrap_or_else(|| ctx.home("scoop"));
+    // Moved by a variable or by scoop's own config.
+    let config = ctx.fs.text(ctx.config_dir().join("scoop/config.json"));
+    let config: serde_json::Value = config
+        .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
+        .unwrap_or_default();
+    let place = |var: &str, key: &str, normal: PathBuf| {
+        ctx.var_dir(var)
+            .or_else(|| config[key].as_str().map(PathBuf::from))
+            .unwrap_or(normal)
+    };
+    let root = place("SCOOP", "root_path", ctx.home("scoop"));
     let global = PathBuf::from(r"C:\ProgramData\scoop");
-    for root in [root, global] {
+    for root in [root, place("SCOOP_GLOBAL", "global_path", global)] {
         for app in ctx.fs.dirs(root.join("apps")) {
             let mut versions: Vec<(i64, String)> = ctx
                 .fs
@@ -421,7 +457,10 @@ pub fn scoop(ctx: &Ctx) -> Found {
                 .into_iter()
                 .filter(|v| v.is_dir && !v.is_link && v.name != "current")
                 .filter_map(|v| {
-                    let stat = ctx.fs.stat(v.path.join("install.json"))?;
+                    // Renamed in 2026.
+                    let stat = ["scoop-install.json", "install.json"]
+                        .iter()
+                        .find_map(|f| ctx.fs.stat(v.path.join(f)))?;
                     Some((stat.arrived, v.name))
                 })
                 .collect();
@@ -486,6 +525,14 @@ mod tests {
             "Python 3.13.1 (64-bit)"
         );
         assert_eq!(without_version("Paint", None), "Paint");
+    }
+
+    #[test]
+    fn variables_in_path() {
+        let mut ctx = Ctx::from_env();
+        ctx.env.insert("SINCE_TEST".into(), r"C:\me".into());
+        assert_eq!(expand(&ctx, r"%SINCE_TEST%\bin"), r"C:\me\bin");
+        assert_eq!(expand(&ctx, r"C:\50%\%NOT_SET%"), r"C:\50%\%NOT_SET%");
     }
 
     #[test]

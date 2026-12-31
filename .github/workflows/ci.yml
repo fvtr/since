@@ -32,6 +32,12 @@ jobs:
       - run: rustup component add clippy rustfmt
       - run: cargo fmt --check
         if: runner.os == 'Linux'
+      - name: advisories and licences
+        if: runner.os == 'Linux'
+        run: |
+          v=0.22.3
+          curl -sSfL "https://github.com/EmbarkStudios/cargo-deny/releases/download/$v/cargo-deny-$v-x86_64-unknown-linux-musl.tar.gz" | tar xz -C /tmp
+          /tmp/cargo-deny-$v-x86_64-unknown-linux-musl/cargo-deny check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked --no-fail-fast
 

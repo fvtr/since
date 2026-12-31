@@ -360,6 +360,8 @@ impl Ctx {
     pub fn split_path(&self, value: &str) -> Vec<PathBuf> {
         let mut dirs: Vec<PathBuf> = Vec::new();
         for dir in std::env::split_paths(value) {
+            // Without doubled and trailing separators.
+            let dir: PathBuf = dir.components().collect();
             // An empty or relative entry means the current folder; it changes
             // with every `cd`, so it can't be compared over time.
             if dir.is_absolute() && !dirs.contains(&dir) {

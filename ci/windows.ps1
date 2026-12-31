@@ -50,9 +50,9 @@ Write-Host '-- since .\start2 fetch'; & $Since .\start2 fetch --no-save
 Expect 'a changed DLL' @("file/$($dll.Name)") @('.\start2', 'fetch')
 
 Mark 'start3'
-choco install -y --no-progress jq | Out-Null
+choco install -y --no-progress fzf | Out-Null
 Write-Host '-- choco'; & $Since .\start3 --no-save --why
-Expect 'choco install' @('choco/jq') @('.\start3')
+Expect 'choco install' @('chocolatey/fzf') @('.\start3')
 
 Mark 'start4'
 Add-Content "$HOME\.gitconfig" "[alias]`n`tst = status"

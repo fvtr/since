@@ -319,6 +319,10 @@ pub fn rpm(ctx: &Ctx) -> Found {
     for (_, text) in logs(ctx, "/var/log", "dnf.rpm.log").0 {
         dnf_log(ctx, &text, &mut old, &mut found.events);
     }
+    let mut left = Vec::new();
+    for (_, text) in logs(ctx, "/var/log", "dnf5.log").0 {
+        left.extend(dnf5_log(ctx, &text));
+    }
     for line in list.lines() {
         let words: Vec<&str> = line.split(' ').collect();
         let [at, name, version, arch] = words[..] else {
@@ -337,13 +341,43 @@ pub fn rpm(ctx: &Ctx) -> Found {
         )
         .trim_end()
         .to_string();
+        // The old package leaves after the new one is in place.
+        if !is_multi(name) {
+            left.retain(|(_, n, v, a)| {
+                let same = n == name && a == arch;
+                if same {
+                    old.entry(format!("{name}.{arch}")).or_insert(v.clone());
+                }
+                !same
+            });
+        }
         item.from = old
             .get(&format!("{name}.{arch}"))
             .filter(|v| *v != version)
             .cloned();
         found.items.push(item);
     }
+    for (at, name, version, arch) in left {
+        let mut event = Event::new("rpm", package_kind(&name), Act::Removed, &name, at)
+            .versions(Some(version), None)
+            .why("/var/log/dnf5.log");
+        event.id = format!("{name}.{arch}");
+        found.events.push(event);
+    }
     found
+}
+
+/// What left, oldest first:
+/// `2026-12-24T14:00:05+0000 [9] INFO RPM callback uninstall start "tree-0:2.3.1-2.fc45.x86_64" total 9`
+fn dnf5_log(ctx: &Ctx, text: &str) -> Vec<(i64, String, String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let (head, rest) = line.split_once("RPM callback uninstall start \"")?;
+            let at = pacman_time(ctx, head.split_whitespace().next()?)?;
+            let (name, version, arch) = nevra(rest.split('"').next()?)?;
+            ctx.in_window(at).then_some((at, name, version, arch))
+        })
+        .collect()
 }
 
 /// Several kernels are installed next to each other.
@@ -734,4 +768,37 @@ pub fn kernel(ctx: &Ctx) -> Found {
         );
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn package_names() {
+        let cut = |p: &str| nevra(p).map(|(n, v, a)| format!("{n} | {v} | {a}"));
+        assert_eq!(
+            cut("x265-libs-3.5-2.fc40.x86_64").as_deref(),
+            Some("x265-libs | 3.5-2.fc40 | x86_64")
+        );
+        assert_eq!(
+            cut("tree-0:2.3.1-2.fc45.x86_64").as_deref(),
+            Some("tree | 2.3.1-2.fc45 | x86_64")
+        );
+        assert_eq!(cut("nonsense"), None);
+    }
+
+    #[test]
+    fn fedoras_new_log() {
+        let mut ctx = Ctx::from_env();
+        ctx.now = i64::MAX;
+        let text = "2026-12-31T13:38:30+0000 [329] INFO RPM callback transaction stop, total 1\n\
+            2026-12-31T13:38:30+0000 [329] INFO RPM callback uninstall start \"tree-0:2.3.1-2.fc45.x86_64\" total 9\n\
+            2026-12-31T13:38:30+0000 [329] INFO RPM callback uninstall stop \"tree-0:2.3.1-2.fc45.x86_64\" amount 9 total 9\n\
+            2026-12-31T13:38:3";
+        let found = dnf5_log(&ctx, text);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, 1_798_724_310);
+        assert_eq!(found[0].1, "tree");
+    }
 }
