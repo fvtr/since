@@ -10,7 +10,7 @@ repository = "https://github.com/fvtr/since"
 readme = "README.md"
 keywords = ["changes", "debugging", "packages", "path", "cli"]
 categories = ["command-line-utilities", "development-tools"]
-exclude = ["/assets", "/.github"]
+exclude = ["/.cargo", "/assets", "/.github"]
 
 [[bin]]
 name = "since"
