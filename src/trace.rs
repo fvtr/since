@@ -215,10 +215,12 @@ impl Walk<'_> {
     /// Homebrew, nvm, pyenv and many private tools run from a git repository;
     /// a pull changes them.
     fn checkout(&mut self, real: &Path) {
-        if real
-            .components()
-            .any(|c| c.as_os_str() == "Cellar" || c.as_os_str() == "node_modules")
-        {
+        // Homebrew's own folder is a repository, what it installs isn't in it.
+        if real.components().any(|c| {
+            ["Cellar", "Caskroom", "node_modules"]
+                .iter()
+                .any(|n| c.as_os_str() == *n)
+        }) {
             return;
         }
         let Some(dir) = real.parent() else { return };
