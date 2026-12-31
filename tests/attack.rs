@@ -222,6 +222,55 @@ fn an_issue_pings_nobody() {
     }
 }
 
+/// Backticks in a name must not end the quote around it: GitHub pairs runs of
+/// the same length, so this one would leave `@someone` outside.
+#[test]
+fn a_name_that_ends_its_quote() {
+    let m = mac();
+    let name = "a`(```(@someone(``x";
+    m.program(&format!("~/.local/bin/{name}"), "x", NOW - DAY);
+    let text = m.since(&["2d", name, "--md"]).out;
+    assert!(text.contains("@someone"), "{text}");
+    for line in text.lines().filter(|l| l.contains("@someone")) {
+        assert!(!line.contains("``"), "{line}");
+        let before = &line[..line.find("@someone").unwrap_or(0)];
+        assert_eq!(before.matches('`').count() % 2, 1, "{line}");
+    }
+}
+
+/// `.` or `node_modules/.bin` in PATH: the repository's own `git` stays asleep.
+#[test]
+fn a_repository_that_brings_its_own_git() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = std::env::temp_dir().join(format!("since-own-git-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let repo = base.join("repo");
+    let bin = repo.join("node_modules/.bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let init = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&repo)
+        .status();
+    assert!(init.unwrap().success());
+    let mark = base.join("ran");
+    for file in [repo.join("git"), bin.join("git")] {
+        std::fs::write(&file, format!("#!/bin/sh\ntouch '{}'\n", mark.display())).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    for front in [".", "node_modules/.bin", ""] {
+        let out = Command::new(env!("CARGO_BIN_EXE_since"))
+            .args(["HEAD~1", "--no-save"])
+            .current_dir(&repo)
+            .env("HOME", &base)
+            .env("PATH", format!("{front}:/usr/bin:/bin"))
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(!mark.exists(), "{front:?} started the repository's git");
+    }
+    std::fs::remove_dir_all(&base).unwrap();
+}
+
 #[test]
 fn names_that_play_with_the_terminal() {
     let m = mac();

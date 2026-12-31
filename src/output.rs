@@ -846,18 +846,25 @@ fn unbundle(list: Vec<&Touch>) -> (Vec<&Touch>, Vec<(String, Vec<&Touch>)>) {
     (left, groups.into_iter().collect())
 }
 
+/// A name for between backticks. One with backticks of its own could end the
+/// quote early, and GitHub would read the rest.
+fn tame(name: &str) -> String {
+    name.replace('`', "'")
+}
+
 /// One or two sentences a tired person understands. Says what happened, never
 /// that it is the cause.
 pub fn sentences(ctx: &Ctx, trace: &Trace, answer: &Answer) -> Vec<String> {
     let now = ctx.zoned(ctx.now);
-    let name = &trace.name;
+    let name = &tame(&trace.name);
     let mut out = Vec::new();
     for (lib, by) in trace.missing.iter().take(2) {
-        let short = lib.rsplit(['/', '\\']).next().unwrap_or(lib);
-        let who = if by == name || *by == crate::trace::label(&trace.real) {
+        let (lib, whose) = (tame(lib), tame(by));
+        let short = lib.rsplit(['/', '\\']).next().unwrap_or(&lib);
+        let who = if *by == trace.name || *by == crate::trace::label(&trace.real) {
             format!("`{name}` loads `{short}`")
         } else {
-            format!("`{by}`, which `{name}` loads, needs `{short}`")
+            format!("`{whose}`, which `{name}` loads, needs `{short}`")
         };
         out.push(format!("{who}, and that file isn't there ({lib})."));
     }
@@ -869,7 +876,8 @@ pub fn sentences(ctx: &Ctx, trace: &Trace, answer: &Answer) -> Vec<String> {
             let after = when::in_sentence(&ctx.zoned(after), &now, true);
             at = format!("some time after {}", after.trim_start_matches("on "));
         }
-        match (e.act, &e.from, &e.to) {
+        let (from, to) = (e.from.as_deref().map(tame), e.to.as_deref().map(tame));
+        match (e.act, &from, &to) {
             (_, Some(a), Some(b)) if e.kind == Kind::Shadow && e.src == "path" => {
                 format!("now comes from {b}, it was {a}")
             }
@@ -904,12 +912,12 @@ pub fn sentences(ctx: &Ctx, trace: &Trace, answer: &Answer) -> Vec<String> {
                 .notes
                 .iter()
                 .find(|n| n.contains("in front of "))
-                .map(|n| format!(", {}", n.trim_start_matches("its ")))
+                .map(|n| format!(", {}", tame(n.trim_start_matches("its "))))
                 .unwrap_or_default();
-            let what = if own.event.name == *name || own.event.src == "file" {
+            let what = if own.event.name == trace.name || own.event.src == "file" {
                 format!("`{name}` itself ")
             } else {
-                format!("`{name}` comes from `{}`, which ", own.event.name)
+                format!("`{name}` comes from `{}`, which ", tame(&own.event.name))
             };
             out.push(format!("{what}{}{front}.", tell(own)));
             if !others.is_empty() {
@@ -926,7 +934,7 @@ pub fn sentences(ctx: &Ctx, trace: &Trace, answer: &Answer) -> Vec<String> {
             };
             out.push(format!(
                 "`{name}` itself didn't change. `{}`, {article}, {}.",
-                first.event.name,
+                tame(&first.event.name),
                 tell(first)
             ));
             if others.len() > 1 {
@@ -938,7 +946,7 @@ pub fn sentences(ctx: &Ctx, trace: &Trace, answer: &Answer) -> Vec<String> {
             if let Some(wide) = answer.touches.first() {
                 out.push(format!(
                     "Every command depends on `{}`, though: it {}.",
-                    wide.event.name,
+                    tame(&wide.event.name),
                     tell(wide)
                 ));
             }
