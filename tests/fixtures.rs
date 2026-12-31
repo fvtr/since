@@ -475,3 +475,42 @@ fn only_its_own_config_is_its_config() {
     assert_eq!(names("cargo"), ["~/.cargo/config.toml"]);
     assert_eq!(names("moon"), [""; 0]);
 }
+
+/// `/opt/homebrew` is a git repository, and casks put wrappers inside it.
+#[test]
+fn a_cask_does_not_come_from_the_repository_of_homebrew() {
+    let m = mac();
+    let (a, b) = ("a".repeat(40), "b".repeat(40));
+    m.write(
+        "/opt/homebrew/.git/logs/HEAD",
+        format!("{a} {b} x <x@example.com> {} +0000\tpull: x\n", NOW - DAY),
+        NOW - DAY,
+    );
+    m.program(
+        "/opt/homebrew/Caskroom/moon/1.0/wrap/moon",
+        "#!/bin/sh\n",
+        OLD,
+    );
+    m.link(
+        "/opt/homebrew/bin/moon",
+        "/opt/homebrew/Caskroom/moon/1.0/wrap/moon",
+        OLD,
+    );
+    let json = m.json(&["2d", "moon"]);
+    assert_eq!(json["changes"], serde_json::json!([]), "{json}");
+}
+
+#[test]
+fn a_narrow_terminal_still_says_what_is_hidden() {
+    let m = mac();
+    m.program("/usr/local/bin/tool", "x", OLD);
+    m.program("/opt/homebrew/bin/tool", "x", NOW - DAY);
+    for columns in ["40", "66", "120"] {
+        let answer = m.since_with(&["2d"], &[("COLUMNS", columns), ("CLICOLOR_FORCE", "1")]);
+        assert!(
+            answer.out.contains("in front of /usr/local/bin/tool"),
+            "{columns}: {}",
+            answer.out
+        );
+    }
+}

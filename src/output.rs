@@ -359,6 +359,7 @@ impl Printer<'_> {
             let gap = column.saturating_sub(used + width(&change)).max(2);
             used += width(&change) + gap;
             let mut line = String::new();
+            let mut below = None;
             for detail in &row.details {
                 let extra = if line.is_empty() { 0 } else { 3 };
                 let left = room.saturating_sub(used + width(&line) + extra);
@@ -367,6 +368,9 @@ impl Printer<'_> {
                         line.push_str(self.dot());
                     }
                     line.push_str(detail);
+                } else if row.warn {
+                    // The point of the whole line: never cut, it gets its own.
+                    below = Some(detail);
                 } else {
                     // Cut the one that doesn't fit, unless little would be left.
                     if left >= 14 {
@@ -383,6 +387,10 @@ impl Printer<'_> {
                 text.push_str(&self.ink(if row.warn { Ink::Warn } else { Ink::Dim }, &line));
             }
             self.line(&text);
+            if let Some(below) = below {
+                let below = self.ink(Ink::Warn, below);
+                self.line(&format!("{}{below}", " ".repeat(start + 2)));
+            }
             for under in &row.under {
                 let under = cut(under, room.saturating_sub(start + 2));
                 let under = self.ink(Ink::Dim, &under);
