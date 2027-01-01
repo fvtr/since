@@ -653,8 +653,12 @@ fn file_event(ctx: &Ctx, file: Watched, past: &[Snapshot], now: &Snapshot) -> Op
         // Never seen before: the date is all there is.
         None => return (written_now && file.dated).then_some(event),
         Some(Some(old)) if old.hash == current.hash => {
-            // The same text again. Written meanwhile or not, nothing changed.
-            return None;
+            // The same text again, so nothing changed since the oldest run here.
+            // A write from before that run is only known by the file's date.
+            let unseen = seen
+                .first()
+                .is_some_and(|(first, ..)| file.written < *first);
+            return (unseen && written_now && file.dated).then_some(event);
         }
         Some(Some(old)) => {
             let (Some(old), Some(new)) = (&old.text, &current.text) else {

@@ -427,6 +427,16 @@ fn lines_of_a_config_are_known_after_one_run() {
     assert!(text.contains("+ export PATH=\"$HOME/bin:$PATH\""), "{text}");
 }
 
+#[test]
+fn asking_again_gives_the_same_answer() {
+    let m = mac();
+    m.write("~/.zshrc", "a=1\n", NOW - DAY);
+    // The first question, an hour ago, is what saved the only earlier run.
+    m.earlier_run(NOW - DAY / 24);
+    let text = m.since(&["2d", "--no-save"]).out;
+    assert!(text.contains("~/.zshrc"), "{text}");
+}
+
 /// Homebrew's receipt says what it installed, not what the app made of itself.
 #[test]
 fn a_cask_that_updated_itself() {
