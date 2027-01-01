@@ -8,7 +8,8 @@ $script:bad = 0
 
 function Changes([string[]]$arguments) {
   $json = & $Since @arguments --json --no-save | Out-String | ConvertFrom-Json
-  @($json.changes | ForEach-Object { "$($_.source)/$($_.name)" } | Sort-Object)
+  # Defender updates itself whenever it likes, also in the middle of this test, and since is right to say so.
+  @($json.changes | ForEach-Object { "$($_.source)/$($_.name)" } | Where-Object { $_ -notin 'updates/Defender definitions', 'startup/KslD' } | Sort-Object)
 }
 function Mark([string]$name) { Start-Sleep 2; Set-Content "$work\$name" 'x'; Start-Sleep 2 }
 function Expect([string]$title, [string[]]$want, [string[]]$arguments) {
